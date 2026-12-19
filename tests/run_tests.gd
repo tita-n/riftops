@@ -175,7 +175,8 @@ func _test_match_completion() -> void:
 		target.health = 100.0
 		target.spawn_protection = 0.0
 		target.respawn_remaining = 0.0
-		rules.apply_damage(2, 1)
+		for shot in range(3):
+			rules.apply_damage(2, 1)
 	equal(attacker.score, Rules.SCORE_LIMIT, "score limit reached")
 	equal(rules.phase, Rules.Phase.COMPLETE, "score limit completes match")
 	equal(rules.winner_id, 1, "highest scorer wins")
