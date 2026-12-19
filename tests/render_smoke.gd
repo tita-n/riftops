@@ -21,7 +21,8 @@ func _run() -> void:
 	root.size = Vector2i(960, 540)
 	main = load("res://scenes/main.tscn").instantiate()
 	main.name = "Main"
-	main.menu.touch_layout = true
+	var menu: Variant = main.get_node("MenuLayer/MainMenu")
+	menu.touch_layout = true
 	root.add_child(main)
 	for index in range(8):
 		await process_frame
