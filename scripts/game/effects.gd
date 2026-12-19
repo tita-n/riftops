@@ -71,7 +71,8 @@ func spawn_impact(point: Vector3) -> void:
 func play_sound(effect_name: String, at: Vector3 = Vector3.ZERO, positional: bool = false) -> void:
 	if not STREAMS.has(effect_name):
 		return
-	var player: AudioStreamPlayer
+	# AudioStreamPlayer and AudioStreamPlayer3D are sibling Node types, not subtypes.
+	var player: Variant
 	if positional:
 		var spatial := AudioStreamPlayer3D.new()
 		spatial.position = at
@@ -80,8 +81,9 @@ func play_sound(effect_name: String, at: Vector3 = Vector3.ZERO, positional: boo
 		spatial.volume_db = -5.0
 		player = spatial
 	else:
-		player = AudioStreamPlayer.new()
-		player.volume_db = -7.0
+		var nonspatial := AudioStreamPlayer.new()
+		nonspatial.volume_db = -7.0
+		player = nonspatial
 	player.stream = STREAMS[effect_name]
 	player.max_polyphony = 4
 	add_child(player)

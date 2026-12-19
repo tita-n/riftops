@@ -498,10 +498,13 @@ func flash_damage() -> void:
 	tween.tween_property(damage_flash, "color:a", 0.0, 0.28)
 
 func add_kill_feed(text_value: String) -> void:
-	var lines := killfeed_label.text.split("\n", false)
-	lines.push_front(text_value)
-	if lines.size() > 3:
-		lines.resize(3)
+	var previous := killfeed_label.text.split("\n", false)
+	var lines := PackedStringArray()
+	lines.append(text_value)
+	for line in previous:
+		if lines.size() >= 3:
+			break
+		lines.append(line)
 	killfeed_label.text = "\n".join(lines)
 	_killfeed_time = 4.0
 
