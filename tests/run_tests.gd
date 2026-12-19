@@ -300,7 +300,9 @@ func _test_menu_layout() -> void:
 		await process_frame
 		await process_frame
 		var visible_rect := Rect2(menu.scroll.global_position, menu.scroll.size)
-		check(visible_rect.encloses(menu.join_button.get_global_rect().grow(2.0)), label + " Join can be scrolled fully into view")
+		var button_rect: Rect2 = menu.join_button.get_global_rect()
+		var geometry := " visible=%s button=%s scroll=%s page=%s v=%f/%f/%f" % [str(visible_rect), str(button_rect), str(menu.scroll.size), str(menu.page.size), menu.scroll.get_v_scroll_bar().value, menu.scroll.get_v_scroll_bar().min_value, menu.scroll.get_v_scroll_bar().max_value]
+		check(visible_rect.encloses(button_rect.grow(2.0)), label + " Join can be scrolled fully into view" + geometry)
 	menu.queue_free()
 	await process_frame
 
