@@ -361,7 +361,10 @@ func _handle_desktop(event: InputEvent) -> void:
 func _handle_touch(index: int, position: Vector2, pressed: bool) -> void:
 	if pressed:
 		if position.distance_to(_fire_center()) <= 78.0:
-			_fire_touch = index
+			if _fire_touch < 0:
+				_fire_touch = index
+			else:
+				return
 		elif position.distance_to(_reload_center()) <= 54.0:
 			_reload_requested = true
 		elif _move_touch < 0 and position.x < size.x * 0.46 and position.y > size.y * 0.25:

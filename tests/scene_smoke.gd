@@ -67,6 +67,10 @@ func _run() -> void:
 	_check(game.rules.winner_id == 1, "scene match winner is authoritative")
 	_check(game.hud.complete_overlay.visible, "match completion presents result overlay")
 	print("SCENE_SMOKE_EVIDENCE shots=%d hits=%d kills=%d score=%d phase=%d" % [shots, hits, kills, game.rules.players[1].score, game.rules.phase])
+	game._on_rematch()
+	_check(game.rules.phase == Rules.Phase.COUNTDOWN, "rematch starts a fresh countdown")
+	_check(game.rules.players[1].score == 0 and game.rules.players[2].score == 0, "rematch clears both scores")
+	_check(not game.hud.complete_overlay.visible, "rematch hides the result overlay")
 	if failures == 0:
 		print("SCENE_SMOKE_RESULT PASS")
 	else:

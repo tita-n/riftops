@@ -150,7 +150,7 @@ func join_request(profile: Dictionary) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sender <= 1 or not rules.players.has(sender):
 		return
-	if int(profile.get("v", -1)) != Protocol.VERSION:
+	if not (profile.get("v") is int) or int(profile.get("v", -1)) != Protocol.VERSION:
 		rpc_id(sender, "receive_event", {"type": "protocol_error", "message": "PROTOCOL VERSION MISMATCH"})
 		call_deferred("_disconnect_peer", sender)
 		return
@@ -182,7 +182,7 @@ func submit_input(packet: Dictionary) -> void:
 
 @rpc("any_peer", "call_remote", "reliable", 0)
 func request_rematch() -> void:
-	if not is_authority:
+	if not is_authority or rules.phase != Rules.Phase.COMPLETE:
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if GameConfig.session_mode == GameConfig.SessionMode.HOST and (sender <= 1 or not rules.players.has(sender)):
@@ -515,6 +515,9 @@ func _on_rematch() -> void:
 		_start_rematch()
 
 func _start_rematch() -> void:
+	if rules.phase != Rules.Phase.COMPLETE:
+		status_text = "REMATCH IS AVAILABLE AFTER THE MATCH"
+		return
 	if not rules.start_match():
 		status_text = "REMATCH NEEDS TWO PLAYERS"
 		return

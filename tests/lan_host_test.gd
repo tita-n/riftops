@@ -1,14 +1,14 @@
 extends SceneTree
-## Process 1 of the real ENet integration test.Arranges a clear lane, then only
-## observes client-driven input, host raycasts, combat state and network events.
+## Process 1 of the real ENet integration test. Uses the production menu/Main
+## session path, arranges clear lanes, and verifies combat in both directions.
 
-const Rules = preload("res://scripts/core/match_rules.gd")
-const ConfigScript = preload("res://scripts/autoload/game_config.gd")
+var main: Variant
 var game: Variant
 var shots: int = 0
 var hits: int = 0
 var kills: int = 0
 var arranged: bool = false
+var return_lane_arranged: bool = false
 var verified_at: int = 0
 
 func _initialize() -> void:
@@ -23,51 +23,64 @@ func _run() -> void:
 	var port := int(OS.get_environment("RIFT_TEST_PORT"))
 	if port == 0:
 		port = 46757
-	var config: Variant = root.get_node("GameConfig")
-	config.session_mode = ConfigScript.SessionMode.HOST
-	config.callsign = "LAN_HOST"
-	config.port = port
-	var peer := ENetMultiplayerPeer.new()
-	var error := peer.create_server(port, 1)
-	if error != OK:
-		printerr("LAN_HOST_TEST_FAIL create_server=%s" % error_string(error))
+	main = load("res://scenes/main.tscn").instantiate()
+	main.name = "Main"
+	root.add_child(main)
+	main.menu.callsign_edit.text = "LAN_HOST"
+	main.menu.port_edit.value = port
+	main.menu.host_button.pressed.emit()
+	game = main.game
+	if game == null:
+		printerr("LAN_HOST_TEST_FAIL production host session did not start: %s" % main.menu.error_label.text)
 		quit(1)
 		return
-	get_multiplayer().multiplayer_peer = peer
-	game = load("res://scenes/game.tscn").instantiate()
-	game.name = "Game"
 	game.combat_event.connect(_on_combat_event)
-	root.add_child(game)
-	print("LAN_HOST_LISTENING port=%d" % port)
+	print("LAN_HOST_LISTENING port=%d rpc_path=%s" % [port, game.get_path()])
 	var started := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - started < 22000:
 		await physics_frame
+		if main.game == null:
+			printerr("LAN_HOST_TEST_FAIL host session closed unexpectedly")
+			quit(1)
+			return
 		if not arranged and game.rules.players.size() == 2 and game.player_nodes.size() == 2:
-			_arrange_clear_lane()
+			_arrange_clear_lane(true)
 		if verified_at > 0:
 			if Time.get_ticks_msec() - verified_at >= 1000:
 				quit(0)
 				return
 			continue
-		for id in game.rules.players:
-			if id == 1:
-				continue
-			var remote: PlayerState = game.rules.players[id]
-			if remote.score >= 1 and shots >= 3 and hits >= 3 and kills >= 1:
-				verified_at = Time.get_ticks_msec()
-				print("LAN_HOST_TEST_PASS peer=%d score=%d deaths=%d shots=%d hits=%d kills=%d phase=%d" % [id, remote.score, game.rules.players[1].deaths, shots, hits, kills, game.rules.phase])
-				break
-	printerr("LAN_HOST_TEST_FAIL timeout arranged=%s shots=%d hits=%d kills=%d players=%d phase=%d" % [str(arranged), shots, hits, kills, game.rules.players.size(), game.rules.phase])
+		var host: PlayerState = game.rules.players.get(1)
+		var remote_id := _remote_id()
+		if host == null or remote_id == 0:
+			continue
+		var remote: PlayerState = game.rules.players[remote_id]
+		if remote.score >= 1 and host.deaths >= 1 and host.alive and not return_lane_arranged:
+			_arrange_clear_lane(false)
+			return_lane_arranged = true
+			print("LAN_HOST_RETURN_FIRE peer=%d host_deaths=%d remote_score=%d" % [remote_id, host.deaths, remote.score])
+		if return_lane_arranged and host.score < 1 and remote.alive:
+			_aim_host_and_fire(true)
+		elif return_lane_arranged:
+			game.set_automation_input({"x": 0.0, "y": 0.0, "fire": false, "reload": false})
+		if remote.score >= 1 and host.score >= 1 and shots >= 6 and hits >= 6 and kills >= 2:
+			verified_at = Time.get_ticks_msec()
+			print("LAN_HOST_TEST_PASS peer=%d host_score=%d remote_score=%d host_deaths=%d remote_deaths=%d shots=%d hits=%d kills=%d phase=%d" % [remote_id, host.score, remote.score, host.deaths, remote.deaths, shots, hits, kills, game.rules.phase])
+			continue
+	printerr("LAN_HOST_TEST_FAIL timeout arranged=%s return_lane=%s shots=%d hits=%d kills=%d players=%d phase=%d" % [str(arranged), str(return_lane_arranged), shots, hits, kills, game.rules.players.size(), game.rules.phase])
 	quit(1)
 
-func _arrange_clear_lane() -> void:
-	var host: PlayerState = game.rules.players[1]
-	var remote_id := 0
+func _remote_id() -> int:
 	for id in game.rules.players:
 		if id != 1:
-			remote_id = id
+			return int(id)
+	return 0
+
+func _arrange_clear_lane(clear_protection: bool) -> void:
+	var remote_id := _remote_id()
 	if remote_id == 0:
 		return
+	var host: PlayerState = game.rules.players[1]
 	var remote: PlayerState = game.rules.players[remote_id]
 	host.position = Vector3(9, 0.05, 4)
 	remote.position = Vector3(9, 0.05, -4)
@@ -75,11 +88,23 @@ func _arrange_clear_lane() -> void:
 	remote.yaw = PI
 	host.pitch = 0.0
 	remote.pitch = 0.0
-	host.spawn_protection = 0.0
-	remote.spawn_protection = 0.0
+	if clear_protection:
+		host.spawn_protection = 0.0
+		remote.spawn_protection = 0.0
 	game._sync_authority_nodes(true)
 	arranged = true
-	print("LAN_HOST_ARRANGED peer=%d phase=%d" % [remote_id, game.rules.phase])
+	print("LAN_HOST_ARRANGED peer=%d phase=%d clear_protection=%s" % [remote_id, game.rules.phase, str(clear_protection)])
+
+func _aim_host_and_fire(firing: bool) -> void:
+	var host: PlayerState = game.rules.players[1]
+	var remote: PlayerState = game.rules.players[_remote_id()]
+	var offset := remote.position - host.position
+	if offset.length() < 0.01:
+		return
+	var direction := offset.normalized()
+	var yaw := atan2(-direction.x, -direction.z)
+	var pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
+	game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch, "fire": firing, "reload": false})
 
 func _on_combat_event(event: Dictionary) -> void:
 	match event.get("type"):

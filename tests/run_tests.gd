@@ -29,6 +29,7 @@ func _run() -> void:
 	_test_snapshot()
 	_test_resources()
 	await _test_multi_touch()
+	await _test_menu_layout()
 	_write_report()
 	var elapsed := (Time.get_ticks_msec() - started_ms) / 1000.0
 	print("UNIT_RESULT passed=%d failed=%d elapsed=%.3fs" % [passed, failed, elapsed])
@@ -257,6 +258,10 @@ func _test_multi_touch() -> void:
 	_touch(hud, 5, Vector2(1164, 604), true)
 	check(hud.is_firing(), "second touch fires while movement remains held")
 	check(hud.get_move_input().x > 0.95, "fire touch does not cancel movement touch")
+	_touch(hud, 8, Vector2(1164, 604), true)
+	equal(hud._fire_touch, 5, "duplicate fire touch cannot steal the active touch index")
+	_touch(hud, 8, Vector2(1164, 604), false)
+	check(hud.is_firing(), "releasing an ignored duplicate fire touch keeps firing held")
 	_touch(hud, 6, Vector2(800, 300), true)
 	_drag(hud, 6, Vector2(850, 330))
 	var look := hud.consume_look()
@@ -272,6 +277,31 @@ func _test_multi_touch() -> void:
 	equal(hud.get_move_input(), Vector2.ZERO, "touch release stops movement")
 	check(not hud.is_firing(), "touch release stops firing")
 	hud.queue_free()
+	await process_frame
+
+func _test_menu_layout() -> void:
+	current_test = "menu_layout"
+	var menu: Variant = load("res://scenes/main_menu.tscn").instantiate()
+	menu.touch_layout = true
+	root.add_child(menu)
+	for dimensions in [Vector2(640, 360), Vector2(800, 480), Vector2(1280, 720)]:
+		menu.size = dimensions
+		menu._update_layout()
+		await process_frame
+		await process_frame
+		var compact: bool = dimensions.x < 1000.0 or dimensions.y < 600.0
+		var label := "%dx%d" % [int(dimensions.x), int(dimensions.y)]
+		equal(menu.columns.columns, 1 if compact else 2, label + " uses responsive column count")
+		check(menu.page.size.x <= menu.scroll.size.x + 2.0, label + " content fits without horizontal overflow")
+		check(menu.join_button.custom_minimum_size.y >= 88.0, label + " touch button has a large target")
+		if compact:
+			check(menu.scroll.get_v_scroll_bar().max_value > menu.scroll.size.y, label + " compact menu is vertically scrollable")
+		menu.scroll.ensure_control_visible(menu.join_button)
+		await process_frame
+		await process_frame
+		var visible_rect := Rect2(menu.scroll.global_position, menu.scroll.size)
+		check(visible_rect.encloses(menu.join_button.get_global_rect().grow(2.0)), label + " Join can be scrolled fully into view")
+	menu.queue_free()
 	await process_frame
 
 func _touch(hud: RiftHUD, index: int, position: Vector2, pressed: bool) -> void:

@@ -1,9 +1,9 @@
 extends SceneTree
-## Process 2 of the real ENet integration test. Sends ordinary validated input
-## packets through RiftGame.submit_input; it never calls host damage methods.
+## Process 2 of the real ENet integration test. Uses the production Join button
+## and Main session owner, then sends ordinary validated input over ENet.
 
 const Rules = preload("res://scripts/core/match_rules.gd")
-const ConfigScript = preload("res://scripts/autoload/game_config.gd")
+var main: Variant
 var game: Variant
 var shots: int = 0
 var hits: int = 0
@@ -21,31 +21,35 @@ func _run() -> void:
 	var port := int(OS.get_environment("RIFT_TEST_PORT"))
 	if port == 0:
 		port = 46757
-	var config: Variant = root.get_node("GameConfig")
-	config.session_mode = ConfigScript.SessionMode.CLIENT
-	config.callsign = "LAN_CLIENT"
-	config.host_address = "127.0.0.1"
-	config.port = port
-	var peer := ENetMultiplayerPeer.new()
-	var error := peer.create_client("127.0.0.1", port)
-	if error != OK:
-		printerr("LAN_CLIENT_TEST_FAIL create_client=%s" % error_string(error))
+	main = load("res://scenes/main.tscn").instantiate()
+	main.name = "Main"
+	root.add_child(main)
+	main.menu.callsign_edit.text = "LAN_CLIENT"
+	main.menu.address_edit.text = "127.0.0.1"
+	main.menu.port_edit.value = port
+	main.menu.join_button.pressed.emit()
+	game = main.game
+	if game == null:
+		printerr("LAN_CLIENT_TEST_FAIL production client session did not start: %s" % main.menu.error_label.text)
 		quit(1)
 		return
-	get_multiplayer().multiplayer_peer = peer
-	game = load("res://scenes/game.tscn").instantiate()
-	game.name = "Game"
 	game.combat_event.connect(_on_combat_event)
-	root.add_child(game)
-	print("LAN_CLIENT_CONNECTING port=%d" % port)
+	print("LAN_CLIENT_CONNECTING port=%d rpc_path=%s" % [port, game.get_path()])
 	var started := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - started < 24000:
 		await physics_frame
+		if main.game == null:
+			printerr("LAN_CLIENT_TEST_FAIL client session closed unexpectedly: %s" % main.menu.error_label.text)
+			quit(1)
+			return
 		if game.local_id > 0 and game.client_phase == Rules.Phase.PLAYING and game.client_states.has(1) and game.client_states.has(game.local_id):
-			_aim_and_fire()
 			var local: PlayerState = game.client_states[game.local_id]
-			if local.score >= 1 and shots >= 3 and hits >= 3 and kills >= 1:
-				print("LAN_CLIENT_TEST_PASS peer=%d score=%d shots=%d hits=%d kills=%d" % [game.local_id, local.score, shots, hits, kills])
+			if local.score == 0:
+				_aim_and_fire()
+			else:
+				game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": game.local_yaw, "pitch": game.local_pitch, "fire": false, "reload": false})
+			if local.score >= 1 and local.deaths >= 1 and shots >= 6 and hits >= 6 and kills >= 2:
+				print("LAN_CLIENT_TEST_PASS peer=%d score=%d deaths=%d shots=%d hits=%d kills=%d" % [game.local_id, local.score, local.deaths, shots, hits, kills])
 				await create_timer(0.35).timeout
 				quit(0)
 				return
@@ -61,8 +65,8 @@ func _aim_and_fire() -> void:
 	var direction := offset.normalized()
 	var yaw := atan2(-direction.x, -direction.z)
 	var pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
-	# This is the same local automation input path used by the solo smoke test.
-	# RiftGame serialises it and sends submit_input over ENet at 30 Hz.
+	# Ordinary local input is serialised by RiftGame and sent through submit_input.
+	# This driver never calls host damage methods or injects authoritative state.
 	game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch, "fire": true, "reload": false})
 
 func _on_combat_event(event: Dictionary) -> void:

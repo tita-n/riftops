@@ -17,41 +17,56 @@ var address_edit: LineEdit
 var port_edit: SpinBox
 var error_label: Label
 var status_label: Label
+var solo_button: Button
+var host_button: Button
+var join_button: Button
+var margin: MarginContainer
+var scroll: ScrollContainer
+var page: VBoxContainer
+var columns: GridContainer
+var deployment_panel: PanelContainer
+var manual_panel: PanelContainer
+var brand: Label
+var touch_layout: bool = OS.has_feature("android")
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
 	refresh_from_config()
 	resized.connect(queue_redraw)
+	resized.connect(_update_layout)
+	call_deferred("_update_layout")
 
 func _build_ui() -> void:
-	var margin := MarginContainer.new()
+	margin = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 34)
 	add_child(margin)
-	var page := VBoxContainer.new()
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
+	margin.add_child(scroll)
+	page = VBoxContainer.new()
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page.add_theme_constant_override("separation", 18)
-	margin.add_child(page)
+	scroll.add_child(page)
 
-	var brand := Label.new()
-	brand.text = "RIFT // OPS"
-	brand.add_theme_font_size_override("font_size", 44)
-	brand.add_theme_color_override("font_color", TEXT)
+	brand = _label("RIFT // OPS", 44, TEXT)
 	page.add_child(brand)
-	var subtitle := Label.new()
-	subtitle.text = "AUTONOMOUS ARENA PROTOCOL  ·  PROTOTYPE 0.1.0"
-	subtitle.add_theme_font_size_override("font_size", 15)
-	subtitle.add_theme_color_override("font_color", CYAN)
+	var subtitle := _label("AUTONOMOUS ARENA PROTOCOL  ·  PROTOTYPE 0.1.0", 15, CYAN)
 	page.add_child(subtitle)
 
-	var columns := HBoxContainer.new()
+	columns = GridContainer.new()
+	columns.columns = 2
+	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_theme_constant_override("separation", 22)
+	columns.add_theme_constant_override("h_separation", 22)
+	columns.add_theme_constant_override("v_separation", 22)
 	page.add_child(columns)
 
-	var deployment_panel := PanelContainer.new()
-	deployment_panel.custom_minimum_size = Vector2(500, 0)
+	deployment_panel = PanelContainer.new()
+	deployment_panel.custom_minimum_size = Vector2(300, 0)
+	deployment_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deployment_panel.add_theme_stylebox_override("panel", _panel_style(CYAN))
 	columns.add_child(deployment_panel)
 	var deployment_margin := MarginContainer.new()
@@ -66,19 +81,19 @@ func _build_ui() -> void:
 	callsign_edit = LineEdit.new()
 	callsign_edit.max_length = 12
 	callsign_edit.placeholder_text = "OPERATIVE"
-	callsign_edit.custom_minimum_size.y = 44
+	callsign_edit.custom_minimum_size.y = 56 if touch_layout else 44
 	deployment.add_child(callsign_edit)
-	var solo_button := _button("SOLO TRAINING  //  OFFLINE BOT", CYAN)
+	solo_button = _button("SOLO TRAINING  //  OFFLINE BOT", CYAN)
 	solo_button.pressed.connect(_on_solo)
 	deployment.add_child(solo_button)
 	deployment.add_child(HSeparator.new())
 	deployment.add_child(_label("LAN  //  TWO PLAYERS · ENet", 17, TEXT))
-	var host_button := _button("HOST WI-FI MATCH", CYAN)
+	host_button = _button("HOST WI-FI MATCH", CYAN)
 	host_button.pressed.connect(_on_host)
 	deployment.add_child(host_button)
 	address_edit = LineEdit.new()
 	address_edit.placeholder_text = "Host numeric IP · e.g. 192.168.43.1"
-	address_edit.custom_minimum_size.y = 42
+	address_edit.custom_minimum_size.y = 56 if touch_layout else 42
 	deployment.add_child(address_edit)
 	var port_row := HBoxContainer.new()
 	port_row.add_child(_label("UDP PORT", 13, MUTED))
@@ -87,9 +102,10 @@ func _build_ui() -> void:
 	port_edit.max_value = 65535
 	port_edit.step = 1
 	port_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	port_edit.custom_minimum_size.y = 56 if touch_layout else 0
 	port_row.add_child(port_edit)
 	deployment.add_child(port_row)
-	var join_button := _button("JOIN HOST", ORANGE)
+	join_button = _button("JOIN HOST", ORANGE)
 	join_button.pressed.connect(_on_join)
 	deployment.add_child(join_button)
 	error_label = _label("", 14, ORANGE)
@@ -97,7 +113,7 @@ func _build_ui() -> void:
 	error_label.custom_minimum_size.y = 38
 	deployment.add_child(error_label)
 
-	var manual_panel := PanelContainer.new()
+	manual_panel = PanelContainer.new()
 	manual_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	manual_panel.add_theme_stylebox_override("panel", _panel_style(Color("29415a")))
 	columns.add_child(manual_panel)
@@ -128,28 +144,46 @@ func _build_ui() -> void:
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(status_label)
 	var quit_button := _button("QUIT", MUTED)
-	quit_button.custom_minimum_size = Vector2(100, 40)
+	quit_button.custom_minimum_size = Vector2(100, 88 if touch_layout else 40)
 	quit_button.pressed.connect(func() -> void: quit_requested.emit())
 	footer.add_child(quit_button)
 
 func _label(text_value: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text_value
-	label.add_theme_font_size_override("font_size", font_size)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.add_theme_font_size_override("font_size", _scaled_font_size(font_size))
 	label.add_theme_color_override("font_color", color)
 	return label
 
 func _button(text_value: String, accent: Color) -> Button:
 	var button := Button.new()
 	button.text = text_value
-	button.custom_minimum_size.y = 46
-	button.add_theme_font_size_override("font_size", 17)
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.custom_minimum_size.y = 88 if touch_layout else 46
+	button.add_theme_font_size_override("font_size", _scaled_font_size(17))
 	button.add_theme_color_override("font_color", TEXT)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_stylebox_override("normal", _button_style(Color("101f31"), accent.darkened(0.25)))
 	button.add_theme_stylebox_override("hover", _button_style(accent.darkened(0.65), accent))
 	button.add_theme_stylebox_override("pressed", _button_style(accent.darkened(0.45), accent))
 	return button
+
+func _scaled_font_size(font_size: int) -> int:
+	return int(round(font_size * 1.5)) if touch_layout else font_size
+
+func _update_layout() -> void:
+	if not is_instance_valid(columns) or not is_instance_valid(scroll):
+		return
+	var compact := size.x < 1000.0 or size.y < 600.0
+	columns.columns = 1 if compact else 2
+	var outer_margin := 16 if size.x < 700.0 else 34
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, outer_margin)
+	deployment_panel.custom_minimum_size.x = 0.0 if compact else 300.0
+	manual_panel.custom_minimum_size.x = 0.0
+	brand.add_theme_font_size_override("font_size", _scaled_font_size(34 if size.x < 700.0 else 44))
 
 func _panel_style(border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
