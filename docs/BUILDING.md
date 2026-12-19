@@ -31,9 +31,12 @@ sdkmanager --licenses
 ```sh
 godot --path .
 bash tools/run_checks.sh godot
+bash tools/run_render_smoke.sh godot
 ```
 
-The check runner performs a clean headless import, unit/component tests, solo scene physics, menu smoke and the real two-process ENet test. It fails on process errors and GDScript parse/loading errors. Evidence is under `build/logs/` and `build/test-results.xml`.
+The check runner performs a clean headless import, unit/component tests, responsive menu geometry, solo scene physics/rematch, menu smoke and the real two-process ENet test through the production Host/Join path. It fails on process errors and GDScript parse/loading errors. Evidence is under `build/logs/` and `build/test-results.xml`.
+
+The optional render runner requires `xvfb-run`, Xvfb and xauth (Debian/Ubuntu: `sudo apt install xvfb xauth`; Fedora: install the `xorg-x11-server-Xvfb` and `xorg-x11-xauth` packages). It uses Mesa software OpenGL under Xvfb and writes `menu-render.png`, `solo-combat-render.png` and `render-smoke.log`. This is not an Android GPU test.
 
 ## Export an APK locally
 
@@ -50,4 +53,4 @@ For a production release, create a private release keystore outside Git, configu
 
 ## CI reproducibility
 
-`.github/workflows/android.yml` downloads the pinned engine/templates on the GitHub runner, installs SDK/NDK, runs `tools/run_checks.sh`, installs `android_source.zip` into `android/build`, writes `android/.build_version`, exports with an ephemeral debug key, and verifies the result. Generated `android/`, `build/`, APKs and keystores are ignored by Git. Manual workflow approval can attach the verified APK and evidence to the `riftops-android-prototype` prerelease.
+`.github/workflows/android.yml` downloads the pinned engine/templates on the GitHub runner, installs SDK/NDK, runs `tools/run_checks.sh` and `tools/run_render_smoke.sh`, installs `android_source.zip` into `android/build`, writes `android/.build_version`, exports with an ephemeral debug key, and verifies the result. Package checks cover the signature, launchable activity, API 24/35, required/optional permissions and direct ZIP inspection for arm64-only native libraries. Generated `android/`, `build/`, APKs and keystores are ignored by Git. Manual workflow approval repeats all checks and attaches the verified APK and evidence to the `riftops-android-prototype` prerelease.

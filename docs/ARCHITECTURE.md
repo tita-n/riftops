@@ -43,7 +43,7 @@ ENet validation is performed at two levels: automated real UDP/ENet RPC between 
 |---|---|---|---|
 | `join_request` | Any peer → host, reliable | Callsign/profile | Host session, sender ID, protocol version |
 | `submit_input` | Any peer → host, unreliable | Movement/aim/fire/reload intent | Sender owns state, version/types/ranges, finite values, sequence ordering |
-| `request_rematch` | Any peer → host, reliable | Rematch intent | Host session and connected sender |
+| `request_rematch` | Any peer → host, reliable | Rematch intent | Host session, connected sender and COMPLETE phase |
 | `receive_snapshot` | Authority → clients, unreliable | Full mirror state | Client mode, sender is peer 1, protocol version |
 | `receive_event` | Authority → clients, reliable | Shot/hit/kill/phase/result presentation | Client mode and sender is peer 1 |
 
@@ -64,8 +64,9 @@ There is no RPC that accepts a client-provided position, health, damage, score o
 ## Verification architecture
 
 1. **Deterministic unit/component tests:** protocol malformed inputs, timers, fire rate, ammo/reload, protection, damage, score, respawn, draw/winner, disconnect and snapshot round-trips.
-2. **Headless component test:** real HUD event objects prove independent touch indices for move/look/fire/reload.
-3. **Solo scene test:** actual scene tree and physics direct space state prove raycast hits, elimination, respawn and score-limit completion.
-4. **Two-process LAN test:** real ENet server/client, actual `submit_input` RPC stream, host raycast/damage/score, snapshots and reliable events in both directions.
-5. **Android pipeline:** clean import, Gradle export, `apksigner verify`, `aapt` package/SDK/launchable/permission checks, SHA-256 and log artifacts.
-6. **Manual device gate:** two physical phones on an offline hotspot; explicitly not executed without devices.
+2. **Headless component tests:** real HUD event objects prove independent touch indices and duplicate-fire handling; phone-sized menu geometry proves scrolling and Join visibility.
+3. **Solo scene test:** actual scene tree and physics direct space state prove raycast hits, elimination, respawn, score-limit completion and a fresh rematch.
+4. **Two-process LAN test:** the real Host/Join buttons create the production `Main`/ENet sessions; actual `submit_input` RPC streams, host raycasts/damage/score, snapshots and reliable events are verified in both directions.
+5. **Rendered smoke:** Xvfb/Mesa software OpenGL captures and pixel-checks menu and live-combat PNGs. This supplements, but does not replace, an Android GPU/device test.
+6. **Android pipeline:** clean import, Gradle export, `apksigner verify`, `aapt` package/SDK/launchable/permission checks, direct ZIP native-ABI inspection, SHA-256 and log artifacts.
+7. **Manual device gate:** two physical phones on an offline hotspot; explicitly not executed without devices.
