@@ -1,0 +1,107 @@
+extends SceneTree
+## Headless solo scene/physics smoke test with real raycasts and match rules.
+
+const Rules = preload("res://scripts/core/match_rules.gd")
+var game: RiftGame
+var failures: int = 0
+var shots: int = 0
+var hits: int = 0
+var kills: int = 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	GameConfig.session_mode = GameConfig.SessionMode.SOLO
+	GameConfig.callsign = "SMOKE"
+	game = load("res://scenes/game.tscn").instantiate() as RiftGame
+	game.name = "Game"
+	game.combat_event.connect(_on_combat_event)
+	root.add_child(game)
+	await process_frame
+	_check(game.player_nodes.size() == 2, "solo scene creates two operatives")
+	_check(game.arena.spawn_points.size() == 4, "arena exposes four spawn points")
+	_check(game.player_nodes[1].camera.current, "local third-person camera is current")
+	game.rules.countdown_left = 0.05
+	for index in range(90):
+		await physics_frame
+		if game.rules.phase == Rules.Phase.PLAYING:
+			break
+	_check(game.rules.phase == Rules.Phase.PLAYING, "solo countdown reaches live play")
+	_arrange_combatants()
+	game.rules.players[2].is_bot = false
+	game.remote_inputs[2] = {}
+	for index in range(180):
+		_aim_and_fire(true)
+		await physics_frame
+		if game.rules.players[1].score >= 1:
+			break
+	_check(game.rules.players[1].score == 1, "real physics raycasts award a kill point")
+	_check(game.rules.players[2].deaths == 1, "real raycast elimination records death")
+	_check(shots >= 3 and hits >= 3 and kills >= 1, "shot/hit/kill events observed")
+	game.set_automation_input({"fire": false})
+	for index in range(200):
+		await physics_frame
+		if game.rules.players[2].alive:
+			break
+	_check(game.rules.players[2].alive, "eliminated operative respawns in live scene")
+	_check(is_equal_approx(game.rules.players[2].health, 100.0), "scene respawn restores health")
+	# Set up one final real elimination at match point; no direct phase change is used.
+	game.rules.players[1].score = Rules.SCORE_LIMIT - 1
+	game.rules.players[2].health = 100.0
+	game.rules.players[2].spawn_protection = 0.0
+	_arrange_combatants()
+	for index in range(150):
+		_aim_and_fire(true)
+		await physics_frame
+		if game.rules.phase == Rules.Phase.COMPLETE:
+			break
+	_check(game.rules.phase == Rules.Phase.COMPLETE, "real elimination completes score-limit match")
+	_check(game.rules.winner_id == 1, "scene match winner is authoritative")
+	_check(game.hud.complete_overlay.visible, "match completion presents result overlay")
+	print("SCENE_SMOKE_EVIDENCE shots=%d hits=%d kills=%d score=%d phase=%d" % [shots, hits, kills, game.rules.players[1].score, game.rules.phase])
+	if failures == 0:
+		print("SCENE_SMOKE_RESULT PASS")
+	else:
+		printerr("SCENE_SMOKE_RESULT FAIL failures=%d" % failures)
+	quit(0 if failures == 0 else 1)
+
+func _arrange_combatants() -> void:
+	var first: PlayerState = game.rules.players[1]
+	var second: PlayerState = game.rules.players[2]
+	first.position = Vector3(9, 0.05, 4)
+	second.position = Vector3(9, 0.05, -4)
+	first.yaw = 0.0
+	second.yaw = 0.0
+	first.pitch = 0.0
+	second.pitch = 0.0
+	first.spawn_protection = 0.0
+	second.spawn_protection = 0.0
+	game._sync_authority_nodes(true)
+
+func _aim_and_fire(firing: bool) -> void:
+	var shooter: PlayerState = game.rules.players[1]
+	var target: PlayerState = game.rules.players[2]
+	var offset := target.position - shooter.position
+	if offset.length() < 0.01:
+		return
+	var direction := offset.normalized()
+	var yaw := atan2(-direction.x, -direction.z)
+	var pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
+	game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch, "fire": firing, "reload": false})
+
+func _on_combat_event(event: Dictionary) -> void:
+	match event.get("type"):
+		"shot":
+			shots += 1
+		"hit":
+			hits += 1
+		"kill":
+			kills += 1
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		print("SCENE_PASS: " + message)
+	else:
+		failures += 1
+		printerr("SCENE_FAIL: " + message)

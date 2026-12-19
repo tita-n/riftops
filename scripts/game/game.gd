@@ -1,0 +1,635 @@
+class_name RiftGame
+extends Node3D
+## Session adapter: authoritative host simulation, client prediction/interpolation,
+## ENet RPC transport, hitscan combat, effects, bot and match presentation.
+
+signal leave_requested
+signal fatal_error(message: String)
+signal combat_event(event: Dictionary)
+
+const Protocol = preload("res://scripts/core/protocol.gd")
+const Rules = preload("res://scripts/core/match_rules.gd")
+const PlayerStateScript = preload("res://scripts/core/player_state.gd")
+const PLAYER_SCENE := preload("res://scenes/player.tscn")
+const SHOT_RANGE: float = 80.0
+const WORLD_AND_PLAYER_MASK: int = 3
+
+@onready var arena: RiftArena = $Arena
+@onready var players_root: Node3D = $Players
+@onready var effects: RiftEffects = $Effects
+@onready var hud: RiftHUD = $HUDLayer/TouchHUD
+
+var rules := Rules.new()
+var client_states: Dictionary = {}
+var player_nodes: Dictionary = {}
+var remote_inputs: Dictionary = {}
+var is_authority: bool = true
+var local_id: int = 1
+var status_text: String = "INITIALIZING"
+
+var local_yaw: float = 0.0
+var local_pitch: float = 0.0
+var local_move: Vector2 = Vector2.ZERO
+var local_firing: bool = false
+var local_reload: bool = false
+var reload_pulse: float = 0.0
+var input_sequence: int = 0
+var input_accumulator: float = 0.0
+var snapshot_accumulator: float = 0.0
+var client_phase: int = Rules.Phase.WAITING
+var client_time_left: float = Rules.MATCH_DURATION
+var client_countdown: float = 0.0
+var client_winner: int = -1
+var client_reason: String = ""
+var has_local_snapshot: bool = false
+
+var automation_enabled: bool = false
+var automation_input: Dictionary = {}
+var bot_time: float = 0.0
+var _completed_shown: bool = false
+var _connection_lost: bool = false
+var _last_countdown_second: int = -1
+
+func _ready() -> void:
+	rules.set_spawn_points(arena.get_spawn_points())
+	is_authority = GameConfig.session_mode != GameConfig.SessionMode.CLIENT
+	local_id = 1 if is_authority else 0
+	hud.leave_requested.connect(func() -> void: leave_requested.emit())
+	hud.rematch_requested.connect(_on_rematch)
+	hud.resume_requested.connect(_capture_mouse)
+	if not DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	match GameConfig.session_mode:
+		GameConfig.SessionMode.SOLO:
+			_setup_solo()
+		GameConfig.SessionMode.HOST:
+			_setup_host()
+		GameConfig.SessionMode.CLIENT:
+			_setup_client()
+
+func _setup_solo() -> void:
+	rules.add_player(1, GameConfig.callsign)
+	rules.add_player(2, "ROOK BOT", true)
+	_ensure_player_node(1, rules.players[1])
+	_ensure_player_node(2, rules.players[2])
+	rules.start_match()
+	_sync_authority_nodes(true)
+	status_text = "SOLO TRAINING  ·  OFFLINE BOT"
+
+func _setup_host() -> void:
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	rules.add_player(1, GameConfig.callsign)
+	_ensure_player_node(1, rules.players[1])
+	status_text = "HOSTING UDP %d\nWAITING FOR PLAYER 2" % GameConfig.port
+
+func _setup_client() -> void:
+	multiplayer.connected_to_server.connect(_on_connected_to_server)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+	status_text = "CONNECTING TO\n%s:%d" % [GameConfig.host_address, GameConfig.port]
+	if multiplayer.get_unique_id() > 0:
+		call_deferred("_on_connected_to_server")
+
+func _capture_mouse() -> void:
+	if not DisplayServer.is_touchscreen_available() and not _connection_lost:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _on_peer_connected(id: int) -> void:
+	if not is_authority or GameConfig.session_mode != GameConfig.SessionMode.HOST:
+		return
+	if rules.players.size() >= Protocol.MAX_PLAYERS and not rules.players.has(id):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
+	rules.add_player(id, "OPERATIVE")
+	remote_inputs[id] = Protocol.make_input(0, Vector2.ZERO, 0.0, 0.0, false, false)
+	_ensure_player_node(id, rules.players[id])
+	status_text = "LAN LINKED  ·  SYNCHRONIZING"
+	if rules.players.size() == Protocol.MAX_PLAYERS and rules.phase == Rules.Phase.WAITING:
+		rules.start_match()
+		_completed_shown = false
+		hud.hide_match_complete()
+		_sync_authority_nodes(true)
+
+func _on_peer_disconnected(id: int) -> void:
+	if is_authority:
+		remote_inputs.erase(id)
+		_remove_player_node(id)
+		rules.remove_player(id)
+		status_text = "OPPONENT DISCONNECTED\nWAITING FOR PLAYER 2"
+		_completed_shown = false
+		hud.hide_match_complete()
+	elif id == 1:
+		_fail("HOST CONNECTION LOST")
+
+func _on_connected_to_server() -> void:
+	if is_authority or _connection_lost:
+		return
+	local_id = multiplayer.get_unique_id()
+	status_text = "LAN LINKED  ·  SYNCING ARENA"
+	rpc_id(1, "join_request", {"v": Protocol.VERSION, "name": GameConfig.callsign})
+
+func _on_connection_failed() -> void:
+	_fail("CONNECTION FAILED  ·  CHECK HOST IP, HOTSPOT AND UDP %d" % GameConfig.port)
+
+func _on_server_disconnected() -> void:
+	_fail("HOST DISCONNECTED")
+
+func _fail(message: String) -> void:
+	if _connection_lost:
+		return
+	_connection_lost = true
+	status_text = message
+	GameConfig.last_error = message
+	fatal_error.emit(message)
+
+@rpc("any_peer", "call_remote", "reliable", 0)
+func join_request(profile: Dictionary) -> void:
+	if not is_authority or GameConfig.session_mode != GameConfig.SessionMode.HOST:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender <= 1 or not rules.players.has(sender):
+		return
+	if int(profile.get("v", -1)) != Protocol.VERSION:
+		rpc_id(sender, "receive_event", {"type": "protocol_error", "message": "PROTOCOL VERSION MISMATCH"})
+		call_deferred("_disconnect_peer", sender)
+		return
+	var state: PlayerState = rules.players[sender]
+	state.callsign = Protocol.clean_callsign(str(profile.get("name", "OPERATIVE")))
+	var node: RiftPlayer = player_nodes.get(sender)
+	if node != null:
+		node.callsign = state.callsign
+	status_text = "LAN LINKED  ·  %s" % state.callsign
+
+func _disconnect_peer(id: int) -> void:
+	if multiplayer.has_multiplayer_peer():
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+@rpc("any_peer", "call_remote", "unreliable", 0)
+func submit_input(packet: Dictionary) -> void:
+	if not is_authority or GameConfig.session_mode == GameConfig.SessionMode.SOLO:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender <= 1 or not rules.players.has(sender) or not Protocol.valid_input(packet):
+		return
+	var clean := Protocol.sanitize_input(packet)
+	var state: PlayerState = rules.players[sender]
+	if clean.seq <= state.last_input_sequence:
+		return
+	state.last_input_sequence = clean.seq
+	state.last_input_age = 0.0
+	remote_inputs[sender] = clean
+
+@rpc("any_peer", "call_remote", "reliable", 0)
+func request_rematch() -> void:
+	if not is_authority:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if GameConfig.session_mode == GameConfig.SessionMode.HOST and (sender <= 1 or not rules.players.has(sender)):
+		return
+	_start_rematch()
+
+@rpc("authority", "call_remote", "unreliable", 0)
+func receive_snapshot(snapshot: Dictionary) -> void:
+	if is_authority or multiplayer.get_remote_sender_id() != 1 or _connection_lost:
+		return
+	if int(snapshot.get("v", -1)) != Protocol.VERSION:
+		_fail("PROTOCOL VERSION MISMATCH")
+		return
+	var incoming: Variant = snapshot.get("players", {})
+	if not incoming is Dictionary:
+		return
+	client_phase = int(snapshot.get("phase", Rules.Phase.WAITING))
+	client_time_left = float(snapshot.get("time_left", Rules.MATCH_DURATION))
+	client_countdown = float(snapshot.get("countdown", 0.0))
+	client_winner = int(snapshot.get("winner", -1))
+	client_reason = str(snapshot.get("reason", ""))
+	var seen: Array[int] = []
+	for key in incoming:
+		var id := int(key)
+		var data: Variant = incoming[key]
+		if not data is Dictionary:
+			continue
+		seen.append(id)
+		var state: PlayerState = client_states.get(id)
+		if state == null:
+			state = PlayerStateScript.new(id)
+			client_states[id] = state
+		state.apply_snapshot(data)
+		var node: RiftPlayer = player_nodes.get(id)
+		if node == null:
+			node = _ensure_player_node(id, state)
+		node.callsign = state.callsign
+		node.set_state_visual(state)
+		if id == local_id:
+			if not has_local_snapshot:
+				node.teleport(state.position, state.yaw, state.pitch)
+				local_yaw = state.yaw
+				local_pitch = state.pitch
+				has_local_snapshot = true
+			else:
+				var distance := node.global_position.distance_to(state.position)
+				if distance > 2.0:
+					node.global_position = state.position
+					node.velocity = Vector3.ZERO
+				elif distance > 0.015:
+					node.global_position = node.global_position.lerp(state.position, clampf(distance * 0.12, 0.025, 0.18))
+			node.network_interpolation = false
+			node.set_aim(local_yaw, local_pitch)
+		else:
+			node.set_network_target(state.position, state.yaw, state.pitch)
+	for id in player_nodes.keys():
+		if not seen.has(int(id)):
+			_remove_player_node(int(id))
+			client_states.erase(int(id))
+	if client_phase == Rules.Phase.COMPLETE and not _completed_shown:
+		_show_complete(client_winner, _client_scores(), client_reason)
+	elif client_phase != Rules.Phase.COMPLETE and _completed_shown:
+		_completed_shown = false
+		hud.hide_match_complete()
+	status_text = "LAN  ·  LIVE" if client_phase == Rules.Phase.PLAYING else "LAN  ·  SYNCED"
+
+@rpc("authority", "call_remote", "reliable", 0)
+func receive_event(event: Dictionary) -> void:
+	if is_authority or multiplayer.get_remote_sender_id() != 1 or _connection_lost:
+		return
+	if event.get("type") == "protocol_error":
+		_fail(str(event.get("message", "HOST REJECTED SESSION")))
+		return
+	_present_event(event)
+
+func _physics_process(delta: float) -> void:
+	if _connection_lost:
+		return
+	if is_authority:
+		_physics_authority(delta)
+	else:
+		_physics_client(delta)
+
+func _physics_authority(delta: float) -> void:
+	rules.tick(delta)
+	_sync_authority_nodes(false)
+	var local_packet := _sample_local_input(delta) if rules.players.has(local_id) else {}
+	for id in rules.players:
+		var state: PlayerState = rules.players[id]
+		var packet: Dictionary = {}
+		if state.is_bot:
+			packet = _bot_input(state, delta)
+		elif id == local_id:
+			packet = local_packet
+		else:
+			packet = remote_inputs.get(id, {})
+		_apply_authority_input(state, packet, delta)
+	for id in rules.players:
+		var state: PlayerState = rules.players[id]
+		if state.input_fire:
+			_authoritative_fire(id)
+	for event in rules.drain_events():
+		_broadcast_event(event)
+	if GameConfig.session_mode == GameConfig.SessionMode.HOST:
+		snapshot_accumulator += delta
+		if snapshot_accumulator >= 1.0 / Protocol.SNAPSHOT_HZ:
+			snapshot_accumulator = 0.0
+			_send_snapshot()
+
+func _physics_client(delta: float) -> void:
+	var packet := _sample_local_input(delta)
+	var state: PlayerState = client_states.get(local_id)
+	var node: RiftPlayer = player_nodes.get(local_id)
+	if node != null and state != null:
+		node.set_aim(local_yaw, local_pitch)
+		var can_move := client_phase == Rules.Phase.PLAYING and state.alive and not hud.is_menu_open()
+		node.move_with_input(local_move, local_yaw, delta, can_move)
+	if local_id <= 0 or not multiplayer.has_multiplayer_peer():
+		return
+	input_accumulator += delta
+	if input_accumulator >= 1.0 / Protocol.INPUT_HZ:
+		input_accumulator = 0.0
+		packet["seq"] = input_sequence
+		input_sequence += 1
+		rpc_id(1, "submit_input", packet)
+
+func _sample_local_input(delta: float) -> Dictionary:
+	var look := hud.consume_look()
+	if not hud.is_menu_open():
+		local_yaw = wrapf(local_yaw - look.x, -PI, PI)
+		local_pitch = clampf(local_pitch - look.y, Protocol.MIN_PITCH, Protocol.MAX_PITCH)
+	var keyboard := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	local_move = (hud.get_move_input() + keyboard).limit_length(1.0)
+	local_firing = hud.is_firing() or Input.is_action_pressed("fire")
+	var reload_now := hud.consume_reload() or Input.is_action_just_pressed("reload")
+	if reload_now:
+		reload_pulse = 0.20
+	else:
+		reload_pulse = maxf(0.0, reload_pulse - delta)
+	local_reload = reload_now or reload_pulse > 0.0
+	if hud.is_menu_open():
+		local_move = Vector2.ZERO
+		local_firing = false
+		local_reload = false
+	if automation_enabled:
+		local_move = Vector2(float(automation_input.get("x", 0.0)), float(automation_input.get("y", 0.0))).limit_length(1.0)
+		local_yaw = wrapf(float(automation_input.get("yaw", local_yaw)), -PI, PI)
+		local_pitch = clampf(float(automation_input.get("pitch", local_pitch)), Protocol.MIN_PITCH, Protocol.MAX_PITCH)
+		local_firing = bool(automation_input.get("fire", false))
+		local_reload = bool(automation_input.get("reload", false))
+	return Protocol.make_input(0, local_move, local_yaw, local_pitch, local_firing, local_reload)
+
+func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float) -> void:
+	var timed_out := not state.is_bot and state.peer_id != local_id and state.last_input_age > Protocol.INPUT_TIMEOUT
+	if packet.is_empty() or timed_out:
+		state.input_move = Vector2.ZERO
+		state.input_fire = false
+		state.input_reload = false
+	else:
+		state.input_move = Vector2(float(packet.get("x", 0.0)), float(packet.get("y", 0.0))).limit_length(1.0)
+		state.yaw = wrapf(float(packet.get("yaw", state.yaw)), -PI, PI)
+		state.pitch = clampf(float(packet.get("pitch", state.pitch)), Protocol.MIN_PITCH, Protocol.MAX_PITCH)
+		state.input_fire = bool(packet.get("fire", false))
+		state.input_reload = bool(packet.get("reload", false))
+	var node: RiftPlayer = player_nodes.get(state.peer_id)
+	if node == null:
+		return
+	node.set_aim(state.yaw, state.pitch)
+	var can_move := rules.phase == Rules.Phase.PLAYING and state.alive
+	if state.peer_id == local_id and hud.is_menu_open():
+		state.input_move = Vector2.ZERO
+		state.input_fire = false
+		can_move = false
+	node.move_with_input(state.input_move, state.yaw, delta, can_move)
+	state.position = node.global_position
+	if state.input_reload:
+		rules.request_reload(state)
+	state.input_reload = false
+
+func _authoritative_fire(id: int) -> void:
+	var state: PlayerState = rules.players[id]
+	if not rules.try_fire(state):
+		return
+	var node: RiftPlayer = player_nodes.get(id)
+	if node == null:
+		return
+	var direction := node.get_aim_direction()
+	var origin := node.global_position + Vector3(0, 1.25, 0) + direction * 0.48
+	var endpoint := origin + direction * SHOT_RANGE
+	var query := PhysicsRayQueryParameters3D.create(origin, endpoint, WORLD_AND_PLAYER_MASK)
+	query.exclude = [node.get_rid()]
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	var result := get_world_3d().direct_space_state.intersect_ray(query)
+	var target_id := -1
+	var hit_event: Dictionary = {}
+	if not result.is_empty():
+		endpoint = result.position
+		var collider: Object = result.collider
+		if collider is RiftPlayer:
+			var target := collider as RiftPlayer
+			if target.player_id != id:
+				target_id = target.player_id
+				hit_event = rules.apply_damage(target_id, id, Rules.SHOT_DAMAGE)
+				if not hit_event.is_empty():
+					hit_event["position"] = endpoint
+	var shot := {
+		"type": "shot",
+		"attacker": id,
+		"origin": node.get_muzzle_position(),
+		"end": endpoint,
+		"target": target_id,
+	}
+	_broadcast_event(shot)
+	if not hit_event.is_empty():
+		_broadcast_event(hit_event)
+
+func _send_snapshot() -> void:
+	if not multiplayer.has_multiplayer_peer():
+		return
+	var states: Dictionary = {}
+	for id in rules.players:
+		states[id] = rules.players[id].to_snapshot()
+	var snapshot := {
+		"v": Protocol.VERSION,
+		"phase": rules.phase,
+		"time_left": rules.time_left,
+		"countdown": rules.countdown_left,
+		"winner": rules.winner_id,
+		"reason": rules.end_reason,
+		"players": states,
+	}
+	rpc("receive_snapshot", snapshot)
+
+func _broadcast_event(event: Dictionary) -> void:
+	_present_event(event)
+	if GameConfig.session_mode == GameConfig.SessionMode.HOST and multiplayer.has_multiplayer_peer():
+		rpc("receive_event", event)
+
+func _present_event(event: Dictionary) -> void:
+	combat_event.emit(event)
+	var event_type := str(event.get("type", ""))
+	match event_type:
+		"shot":
+			var attacker_id := int(event.get("attacker", -1))
+			var node: RiftPlayer = player_nodes.get(attacker_id)
+			if node != null:
+				node.play_shot()
+			var origin: Vector3 = event.get("origin", Vector3.ZERO)
+			var endpoint: Vector3 = event.get("end", origin)
+			effects.spawn_shot(origin, endpoint)
+			effects.play_sound("rifle", origin, true)
+		"hit":
+			var attacker_id := int(event.get("attacker", -1))
+			var target_id := int(event.get("target", -1))
+			var killed := bool(event.get("killed", false))
+			if attacker_id == local_id:
+				hud.show_hit_marker(killed)
+				effects.play_sound("hit")
+			if target_id == local_id:
+				hud.flash_damage()
+				effects.play_sound("hit")
+		"kill":
+			var attacker_id := int(event.get("attacker", -1))
+			var target_id := int(event.get("target", -1))
+			hud.add_kill_feed("%s  ×  %s" % [event.get("attacker_name", "OPERATIVE"), event.get("target_name", "OPERATIVE")])
+			if attacker_id == local_id:
+				hud.announce("ELIMINATION  +1", 1.5)
+				effects.play_sound("kill")
+			if target_id == local_id:
+				hud.announce("ELIMINATED  ·  REDEPLOYING", 2.0)
+		"reload_started":
+			if int(event.get("id", -1)) == local_id:
+				effects.play_sound("reload")
+		"respawned":
+			var id := int(event.get("id", -1))
+			var node: RiftPlayer = player_nodes.get(id)
+			if node != null and not is_authority:
+				node.teleport(event.get("position", node.global_position), node.aim_yaw, node.aim_pitch)
+			if id == local_id:
+				hud.announce("REDEPLOYED  ·  PROTECTED", 1.4)
+				effects.play_sound("respawn")
+		"match_started":
+			_completed_shown = false
+			hud.hide_match_complete()
+			hud.announce("MATCH INITIALIZING", 1.4)
+			effects.play_sound("countdown")
+		"phase_changed":
+			var phase := int(event.get("phase", Rules.Phase.WAITING))
+			if phase == Rules.Phase.PLAYING:
+				hud.announce(str(event.get("reason", "WEAPONS FREE")), 1.5)
+				effects.play_sound("countdown")
+			elif phase == Rules.Phase.WAITING:
+				status_text = str(event.get("reason", "WAITING FOR OPPONENT"))
+		"match_completed":
+			client_phase = Rules.Phase.COMPLETE
+			client_winner = int(event.get("winner", -1))
+			client_reason = str(event.get("reason", "MATCH COMPLETE"))
+			_show_complete(client_winner, event.get("scores", {}), client_reason)
+		"player_left":
+			hud.add_kill_feed("OPERATIVE DISCONNECTED")
+		"protocol_error":
+			_fail(str(event.get("message", "PROTOCOL ERROR")))
+
+func _show_complete(winner_id: int, scores: Dictionary, reason: String) -> void:
+	if _completed_shown:
+		return
+	_completed_shown = true
+	var names: Dictionary = {}
+	var source := rules.players if is_authority else client_states
+	for id in source:
+		names[id] = source[id].callsign
+	if scores.is_empty():
+		scores = _client_scores()
+	hud.show_match_complete(winner_id, local_id, scores, names, reason)
+	status_text = "MATCH COMPLETE  ·  " + reason
+
+func _client_scores() -> Dictionary:
+	var scores: Dictionary = {}
+	for id in client_states:
+		scores[id] = client_states[id].score
+	return scores
+
+func _on_rematch() -> void:
+	if GameConfig.session_mode == GameConfig.SessionMode.CLIENT:
+		if local_id > 0:
+			rpc_id(1, "request_rematch", {})
+			status_text = "REMATCH REQUESTED  ·  WAITING FOR HOST"
+	else:
+		_start_rematch()
+
+func _start_rematch() -> void:
+	if not rules.start_match():
+		status_text = "REMATCH NEEDS TWO PLAYERS"
+		return
+	_completed_shown = false
+	hud.hide_match_complete()
+	_sync_authority_nodes(true)
+	status_text = "REMATCH  ·  DEPLOYING"
+	if GameConfig.session_mode == GameConfig.SessionMode.CLIENT:
+		client_phase = Rules.Phase.COUNTDOWN
+
+func _ensure_player_node(id: int, state: PlayerState) -> RiftPlayer:
+	if player_nodes.has(id):
+		return player_nodes[id]
+	var node := PLAYER_SCENE.instantiate() as RiftPlayer
+	var local := id == local_id
+	var color := Color("20e3d4") if local else Color("ff5b55")
+	if state.is_bot:
+		color = Color("ffb84d")
+	node.configure(id, state.callsign, local, color)
+	node.name = "Player%d" % id
+	players_root.add_child(node)
+	node.teleport(state.position, state.yaw, state.pitch)
+	node.set_state_visual(state)
+	node.network_interpolation = not is_authority and not local
+	player_nodes[id] = node
+	return node
+
+func _remove_player_node(id: int) -> void:
+	if not player_nodes.has(id):
+		return
+	var node: RiftPlayer = player_nodes[id]
+	player_nodes.erase(id)
+	if is_instance_valid(node):
+		players_root.remove_child(node)
+		node.queue_free()
+
+func _sync_authority_nodes(force_teleport: bool) -> void:
+	for id in rules.players:
+		var state: PlayerState = rules.players[id]
+		var node: RiftPlayer = player_nodes.get(id)
+		if node == null:
+			node = _ensure_player_node(id, state)
+		if force_teleport:
+			node.teleport(state.position, state.yaw, state.pitch)
+		else:
+			var distance := node.global_position.distance_to(state.position)
+			if distance > 0.001:
+				node.global_position = state.position
+				if distance > 0.25:
+					node.velocity = Vector3.ZERO
+			node.set_aim(state.yaw, state.pitch)
+		node.set_state_visual(state)
+
+func _bot_input(state: PlayerState, delta: float) -> Dictionary:
+	bot_time += delta
+	var target: PlayerState = null
+	var best_distance := INF
+	for id in rules.players:
+		if id == state.peer_id:
+			continue
+		var candidate: PlayerState = rules.players[id]
+		if not candidate.alive:
+			continue
+		var distance := state.position.distance_to(candidate.position)
+		if distance < best_distance:
+			best_distance = distance
+			target = candidate
+	if target == null:
+		return Protocol.make_input(0, Vector2.ZERO, state.yaw, state.pitch, false, false)
+	var offset := target.position - state.position
+	var direction := offset.normalized()
+	var desired_yaw := atan2(-direction.x, -direction.z) + sin(bot_time * 1.7) * 0.018
+	var desired_pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
+	var new_yaw := lerp_angle(state.yaw, desired_yaw, clampf(delta * 3.4, 0.0, 1.0))
+	var new_pitch := lerpf(state.pitch, desired_pitch, clampf(delta * 3.4, 0.0, 1.0))
+	var local_direction := direction.rotated(Vector3.UP, -new_yaw)
+	var move := Vector2(local_direction.x, local_direction.z)
+	var strafe := sin(bot_time * 1.35) * 0.72
+	if best_distance > 10.0:
+		move += Vector2(strafe, 0.0)
+	elif best_distance < 5.0:
+		move = -move + Vector2(strafe, 0.0)
+	else:
+		move = Vector2(strafe, 0.0)
+	var aim_error := absf(wrapf(desired_yaw - new_yaw, -PI, PI))
+	var firing := best_distance < 32.0 and aim_error < 0.13 and fmod(bot_time, 2.4) < 1.55
+	return Protocol.make_input(0, move.limit_length(1.0), new_yaw, new_pitch, firing, state.ammo <= 0)
+
+func _process(_delta: float) -> void:
+	if Input.is_action_just_pressed("pause") and not _connection_lost:
+		hud.toggle_menu()
+	var states := rules.players if is_authority else client_states
+	var local: PlayerState = states.get(local_id)
+	var phase := rules.phase if is_authority else client_phase
+	var time_left := rules.time_left if is_authority else client_time_left
+	var countdown := rules.countdown_left if is_authority else client_countdown
+	hud.update_state(local, states, phase, time_left, countdown, status_text, local_id)
+	if phase == Rules.Phase.COMPLETE and not _completed_shown:
+		_show_complete(rules.winner_id if is_authority else client_winner, rules.get_scores() if is_authority else _client_scores(), rules.end_reason if is_authority else client_reason)
+	if phase == Rules.Phase.COUNTDOWN:
+		var second := ceili(countdown)
+		if second != _last_countdown_second and second > 0:
+			_last_countdown_second = second
+			effects.play_sound("countdown")
+	else:
+		_last_countdown_second = -1
+
+func set_automation_input(packet: Dictionary) -> void:
+	## Local test harness only; remote peers cannot invoke this method through RPC.
+	automation_enabled = true
+	automation_input = packet.duplicate(true)
+
+func clear_automation() -> void:
+	automation_enabled = false
+	automation_input.clear()
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

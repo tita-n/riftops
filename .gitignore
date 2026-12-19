@@ -1,0 +1,23 @@
+# Godot generated data
+.godot/
+*.tmp
+*.translation
+
+# Local builds and test evidence (CI uploads these as artifacts)
+build/
+dist/
+android/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Python tooling
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
