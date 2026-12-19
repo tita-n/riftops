@@ -168,7 +168,16 @@ jobs:
           grep -q "sdkVersion:'24'" build/logs/apk-badging.log
           grep -q "targetSdkVersion:'35'" build/logs/apk-badging.log
           grep -q 'launchable-activity' build/logs/apk-badging.log
+          unzip -Z1 build/RiftOps-0.1.0-debug.apk | grep '^lib/' > build/logs/apk-native-libraries.log
+          cat build/logs/apk-native-libraries.log
+          grep -q '^lib/arm64-v8a/' build/logs/apk-native-libraries.log
+          if grep -E '^lib/(armeabi-v7a|x86|x86_64)/' build/logs/apk-native-libraries.log; then
+            echo 'Unexpected non-arm64 native library in APK' >&2
+            exit 1
+          fi
           grep -q 'android.permission.INTERNET' build/logs/apk-permissions.log
+          grep -q 'android.permission.ACCESS_NETWORK_STATE' build/logs/apk-permissions.log
+          grep -q 'android.permission.ACCESS_WIFI_STATE' build/logs/apk-permissions.log
           if grep -E 'android.permission.(CAMERA|RECORD_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' build/logs/apk-permissions.log; then
             echo 'Unexpected sensitive permission in APK' >&2
             exit 1
@@ -177,6 +186,7 @@ jobs:
           sed 's/^/::notice::APK SHA-256: /' build/logs/apk-sha256.log
           grep -E '^(package:|sdkVersion:|targetSdkVersion:|launchable-activity:)' build/logs/apk-badging.log | \
             sed 's/^/::notice::APK /'
+          sed 's/^/::notice::APK native library: /' build/logs/apk-native-libraries.log
           tar -czf build/riftops-build-logs.tar.gz build/logs build/test-results.xml
 
       - uses: actions/upload-artifact@v4
