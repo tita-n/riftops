@@ -62,6 +62,15 @@ jobs:
         id: game-tests
         run: bash tools/run_checks.sh godot
 
+      - name: Render menu and solo combat with Compatibility renderer
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+          bash tools/run_render_smoke.sh godot
+
       - name: Upload test evidence even after failure
         if: always()
         uses: actions/upload-artifact@v4
@@ -165,6 +174,9 @@ jobs:
             exit 1
           fi
           sha256sum build/RiftOps-0.1.0-debug.apk | tee build/logs/apk-sha256.log
+          sed 's/^/::notice::APK SHA-256: /' build/logs/apk-sha256.log
+          grep -E '^(package:|sdkVersion:|targetSdkVersion:|launchable-activity:)' build/logs/apk-badging.log | \
+            sed 's/^/::notice::APK /'
           tar -czf build/riftops-build-logs.tar.gz build/logs build/test-results.xml
 
       - uses: actions/upload-artifact@v4

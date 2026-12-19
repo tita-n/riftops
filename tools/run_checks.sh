@@ -42,3 +42,8 @@ run_checked scene-smoke timeout 70s "$GODOT_BIN" --headless --fixed-fps 60 --pat
 run_checked menu-smoke timeout 30s "$GODOT_BIN" --headless --path "$ROOT" --quit-after 20
 run_checked lan-integration timeout 90s bash "$ROOT/tools/run_lan_tests.sh" "$GODOT_BIN"
 echo 'ALL_AUTOMATED_CHECKS_PASS'
+if [ "${GITHUB_ACTIONS:-false}" = 'true' ]; then
+  grep -hE '^(UNIT_RESULT|SCENE_SMOKE_EVIDENCE|SCENE_SMOKE_RESULT PASS|LAN_HOST_TEST_PASS|LAN_CLIENT_TEST_PASS|LAN_INTEGRATION_RESULT PASS)' \
+    build/logs/unit.log build/logs/scene-smoke.log build/logs/lan-host.log build/logs/lan-client.log build/logs/lan-integration.log | \
+    while IFS= read -r line; do printf '::notice::%s\n' "$line"; done
+fi

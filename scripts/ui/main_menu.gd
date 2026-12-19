@@ -136,7 +136,7 @@ func _build_ui() -> void:
 	manual.add_child(_label("12-round magazine · 34 damage · 3 hits per elimination\nFirst to 5 eliminations or highest score at 03:00 wins.\nRespawn: 2.5 s · Spawn protection: 1.5 s", 15, MUTED))
 	manual.add_child(HSeparator.new())
 	manual.add_child(_label("HOTSPOT SETUP", 16, ORANGE))
-	manual.add_child(_label("One phone hosts its Wi-Fi hotspot. Both phones join it,\nthen the client enters the host's hotspot IP. Mobile data\nand internet access are not required. UDP 4757 must be allowed.", 15, TEXT))
+	manual.add_child(_label("One phone hosts its Wi-Fi hotspot. Both phones join it.\nThe host waiting screen shows detected IPv4 candidates; if none\nappear, use the hotspot details. Mobile data/internet is not required.\nKeep UDP 4757 unchanged on both phones.", 15, TEXT))
 
 	var footer := HBoxContainer.new()
 	page.add_child(footer)

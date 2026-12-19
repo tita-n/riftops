@@ -274,8 +274,8 @@ func _layout() -> void:
 	score_panel.position = Vector2((size.x - 390) * 0.5, 18)
 	score_panel.size = Vector2(390, 116)
 	connection_label.position = Vector2(size.x - 430, 20)
-	connection_label.size = Vector2(350, 48)
-	killfeed_label.position = Vector2(size.x - 460, 78)
+	connection_label.size = Vector2(350, 64)
+	killfeed_label.position = Vector2(size.x - 460, 92)
 	killfeed_label.size = Vector2(430, 100)
 	announcement_label.position = Vector2(0, size.y * 0.20)
 	announcement_label.size = Vector2(size.x, 100)
@@ -291,7 +291,7 @@ func _layout() -> void:
 	fire_label.size = Vector2(140, 36)
 	reload_label.position = _reload_center() - Vector2(58, 10)
 	reload_label.size = Vector2(116, 20)
-	pause_button.position = Vector2(size.x - 76, 82)
+	pause_button.position = Vector2(size.x - 76, 18)
 	pause_button.size = Vector2(52, 44)
 	move_label.visible = touch_visible
 	fire_label.visible = touch_visible

@@ -81,7 +81,18 @@ func _setup_host() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	rules.add_player(1, GameConfig.callsign)
 	_ensure_player_node(1, rules.players[1])
-	status_text = "HOSTING UDP %d\nWAITING FOR PLAYER 2" % GameConfig.port
+	status_text = "HOST UDP %d  ·  WAITING FOR PLAYER 2\n%s" % [GameConfig.port, _host_ip_hint()]
+
+func _host_ip_hint() -> String:
+	var addresses := PackedStringArray()
+	for address in IP.get_local_addresses():
+		if address.is_valid_ip_address() and address.contains(".") and not address.begins_with("127."):
+			addresses.append(address)
+	if addresses.is_empty():
+		return "HOST IP: SEE WI-FI HOTSPOT DETAILS"
+	if addresses.size() == 1:
+		return "HOST IP: " + addresses[0]
+	return "HOST IPs: " + ", ".join(addresses.slice(0, mini(2, addresses.size())))
 
 func _setup_client() -> void:
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
