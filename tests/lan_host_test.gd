@@ -33,7 +33,7 @@ func _run() -> void:
 		printerr("LAN_HOST_TEST_FAIL create_server=%s" % error_string(error))
 		quit(1)
 		return
-	multiplayer.multiplayer_peer = peer
+	get_multiplayer().multiplayer_peer = peer
 	game = load("res://scenes/game.tscn").instantiate()
 	game.name = "Game"
 	game.combat_event.connect(_on_combat_event)
