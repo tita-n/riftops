@@ -36,7 +36,7 @@ The render check proves that the Compatibility renderer produced nonblank menu/c
 
 ## Distribution evidence
 
-The manual `publish_release` workflow repeats every check and attaches the exact APK, JUnit XML and compressed logs/SHA-256 to the `riftops-android-prototype` prerelease. Use the release page and its attached SHA file for the downloaded artifact rather than assuming it is byte-identical to the run recorded above.
+The manual `publish_release` workflow repeats every check and attaches the exact APK, standalone SHA-256, rendered PNGs, JUnit XML and compressed logs to the `riftops-android-prototype` prerelease. After upload it moves the release tag to `$GITHUB_SHA` and refreshes the notes, keeping source and binary evidence aligned. Use the release page and its attached SHA file for the downloaded artifact rather than assuming it is byte-identical to the run recorded above.
 
 ## Reproduce
 

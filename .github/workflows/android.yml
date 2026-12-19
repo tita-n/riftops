@@ -183,6 +183,9 @@ jobs:
             exit 1
           fi
           sha256sum build/RiftOps-0.1.0-debug.apk | tee build/logs/apk-sha256.log
+          cp build/logs/apk-sha256.log build/RiftOps-0.1.0-debug.apk.sha256
+          cp build/logs/menu-render.png build/RiftOps-menu.png
+          cp build/logs/solo-combat-render.png build/RiftOps-solo-combat.png
           sed 's/^/::notice::APK SHA-256: /' build/logs/apk-sha256.log
           grep -E '^(package:|sdkVersion:|targetSdkVersion:|launchable-activity:)' build/logs/apk-badging.log | \
             sed 's/^/::notice::APK /'
@@ -194,6 +197,9 @@ jobs:
           name: RiftOps-0.1.0-android-and-evidence
           path: |
             build/RiftOps-0.1.0-debug.apk
+            build/RiftOps-0.1.0-debug.apk.sha256
+            build/RiftOps-menu.png
+            build/RiftOps-solo-combat.png
             build/riftops-build-logs.tar.gz
             build/test-results.xml
           retention-days: 14
@@ -207,7 +213,14 @@ jobs:
           if ! gh release view riftops-android-prototype >/dev/null 2>&1; then
             gh release create riftops-android-prototype \
               --prerelease --title 'RIFT OPS 0.1.0 — Android prototype' \
-              --notes-file docs/RELEASE_NOTES.md
+              --target "$GITHUB_SHA" --notes-file docs/RELEASE_NOTES.md
           fi
           gh release upload riftops-android-prototype \
-            build/RiftOps-0.1.0-debug.apk build/riftops-build-logs.tar.gz build/test-results.xml --clobber
+            build/RiftOps-0.1.0-debug.apk \
+            build/RiftOps-0.1.0-debug.apk.sha256 \
+            build/RiftOps-menu.png build/RiftOps-solo-combat.png \
+            build/riftops-build-logs.tar.gz build/test-results.xml --clobber
+          gh release edit riftops-android-prototype --target "$GITHUB_SHA" \
+            --title 'RIFT OPS 0.1.0 — Android prototype' --notes-file docs/RELEASE_NOTES.md
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/riftops-android-prototype" \
+            -f sha="$GITHUB_SHA" -F force=true

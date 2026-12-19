@@ -24,4 +24,4 @@ The recorded CI candidate passed 128/128 unit/component checks, real solo physic
 
 **No physical-phone test has been performed.** Loopback ENet and Xvfb rendering do not prove hotspot connectivity, touch ergonomics, Android GPU performance or thermal behavior. Complete `docs/DEVICE_TESTING.md` before treating the two-phone objective as validated.
 
-Build logs, rendered PNGs, JUnit XML and the exact APK SHA-256 are attached to this prerelease and retained in CI artifacts. Use the SHA file attached to this release; every CI export has a different ephemeral signing key.
+The prerelease includes the APK, standalone `RiftOps-0.1.0-debug.apk.sha256`, menu/combat PNGs, JUnit XML and `riftops-build-logs.tar.gz` with all logs. The release tag points to the exact source commit used by the manual publish run. Use the attached SHA file; every CI export has a different ephemeral signing key.
