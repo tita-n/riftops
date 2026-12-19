@@ -6,6 +6,12 @@ GODOT_BIN="${1:-godot}"
 mkdir -p "$ROOT/build/logs"
 cd "$ROOT"
 
+annotate_errors() {
+  local log="$1"
+  grep -E 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script|SCENE_FAIL|LAN_.*_FAIL' "$log" 2>/dev/null | \
+    while IFS= read -r line; do printf '::error::%s\n' "$line"; done
+}
+
 run_checked() {
   local name="$1"
   shift
@@ -17,10 +23,14 @@ run_checked() {
   set -e
   cat "$log"
   if [ "$rc" -ne 0 ]; then
+    annotate_errors "$log"
+    echo "::error::$name exited with $rc"
     echo "$name exited with $rc" >&2
     return "$rc"
   fi
-  if grep -E 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script' "$log"; then
+  if grep -Eq 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script' "$log"; then
+    annotate_errors "$log"
+    echo "::error::$name contained a GDScript loading/parse error"
     echo "$name contained a GDScript loading/parse error" >&2
     return 1
   fi

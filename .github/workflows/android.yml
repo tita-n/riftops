@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -58,6 +58,21 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           godot --version
 
+      - name: Import, unit, touch, solo physics and real ENet tests
+        id: game-tests
+        run: bash tools/run_checks.sh godot
+
+      - name: Upload test evidence even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiftOps-test-evidence-${{ github.run_number }}
+          path: |
+            build/logs/
+            build/test-results.xml
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Cache Android export source template
         id: template-cache
         uses: actions/cache@v4
@@ -80,14 +95,24 @@ jobs:
       - name: Install Android SDK 35 and pinned NDK
         run: |
           set -euo pipefail
-          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> "$GITHUB_ENV"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo '::error::ANDROID_HOME and ANDROID_SDK_ROOT are both unset'
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          export ANDROID_HOME="$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 4 -type f -name 'sdkmanager*' 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
           mkdir -p build/logs
-          sdkmanager --version
-          (yes | sdkmanager --licenses > build/logs/sdk-licenses.log 2>&1) || true
-          sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.1.13356709'
-
-      - name: Import, unit, touch, solo physics and real ENet tests
-        run: bash tools/run_checks.sh godot
+          "$SDKMANAGER" --version
+          (yes | "$SDKMANAGER" --licenses > build/logs/sdk-licenses.log 2>&1) || true
+          "$SDKMANAGER" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.1.13356709'
 
       - name: Install Android Gradle build template
         run: |
