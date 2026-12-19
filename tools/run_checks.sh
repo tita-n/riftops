@@ -8,7 +8,7 @@ cd "$ROOT"
 
 annotate_errors() {
   local log="$1"
-  grep -E 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script|^FAIL \[|^ERROR:|SCENE_FAIL|SCENE_SMOKE_RESULT FAIL|LAN_.*_FAIL|LAN_INTEGRATION_RESULT FAIL' "$log" 2>/dev/null | \
+  grep -E 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script|^FAIL \[|^ERROR:|SCENE_FAIL|SCENE_SMOKE_RESULT FAIL|LAN_.*_FAIL|LAN_INTEGRATION_RESULT FAIL|WATCHDOG' "$log" 2>/dev/null | \
     while IFS= read -r line; do printf '::error::%s\n' "$line"; done
 }
 
@@ -36,9 +36,9 @@ run_checked() {
   fi
 }
 
-run_checked import "$GODOT_BIN" --headless --path "$ROOT" --editor --quit --verbose
-run_checked unit "$GODOT_BIN" --headless --path "$ROOT" --script res://tests/run_tests.gd
-run_checked scene-smoke "$GODOT_BIN" --headless --fixed-fps 60 --path "$ROOT" --script res://tests/scene_smoke.gd
-run_checked menu-smoke "$GODOT_BIN" --headless --path "$ROOT" --quit-after 20
-run_checked lan-integration bash "$ROOT/tools/run_lan_tests.sh" "$GODOT_BIN"
+run_checked import timeout 60s "$GODOT_BIN" --headless --path "$ROOT" --editor --quit --verbose
+run_checked unit timeout 90s "$GODOT_BIN" --headless --path "$ROOT" --script res://tests/run_tests.gd
+run_checked scene-smoke timeout 70s "$GODOT_BIN" --headless --fixed-fps 60 --path "$ROOT" --script res://tests/scene_smoke.gd
+run_checked menu-smoke timeout 30s "$GODOT_BIN" --headless --path "$ROOT" --quit-after 20
+run_checked lan-integration timeout 90s bash "$ROOT/tools/run_lan_tests.sh" "$GODOT_BIN"
 echo 'ALL_AUTOMATED_CHECKS_PASS'

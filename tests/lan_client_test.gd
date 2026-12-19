@@ -10,7 +10,12 @@ var hits: int = 0
 var kills: int = 0
 
 func _initialize() -> void:
+	create_timer(40.0).timeout.connect(_watchdog)
 	call_deferred("_run")
+
+func _watchdog() -> void:
+	printerr("LAN_CLIENT_TEST_WATCHDOG timeout; test driver did not finish")
+	quit(2)
 
 func _run() -> void:
 	var port := int(OS.get_environment("RIFT_TEST_PORT"))

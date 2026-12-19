@@ -10,7 +10,12 @@ var hits: int = 0
 var kills: int = 0
 
 func _initialize() -> void:
+	create_timer(50.0).timeout.connect(_watchdog)
 	call_deferred("_run")
+
+func _watchdog() -> void:
+	printerr("SCENE_SMOKE_WATCHDOG timeout; test driver did not finish")
+	quit(2)
 
 func _run() -> void:
 	var config: Variant = root.get_node("GameConfig")

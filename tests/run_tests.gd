@@ -12,7 +12,12 @@ var results: Array[Dictionary] = []
 var started_ms: int = 0
 
 func _initialize() -> void:
+	create_timer(90.0).timeout.connect(_watchdog)
 	call_deferred("_run")
+
+func _watchdog() -> void:
+	printerr("UNIT_TEST_WATCHDOG timeout; test driver did not finish")
+	quit(2)
 
 func _run() -> void:
 	started_ms = Time.get_ticks_msec()
