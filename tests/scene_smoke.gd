@@ -2,6 +2,7 @@ extends SceneTree
 ## Headless solo scene/physics smoke test with real raycasts and match rules.
 
 const Rules = preload("res://scripts/core/match_rules.gd")
+const ConfigScript = preload("res://scripts/autoload/game_config.gd")
 var game: RiftGame
 var failures: int = 0
 var shots: int = 0
@@ -12,8 +13,9 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	GameConfig.session_mode = GameConfig.SessionMode.SOLO
-	GameConfig.callsign = "SMOKE"
+	var config: Variant = root.get_node("GameConfig")
+	config.session_mode = ConfigScript.SessionMode.SOLO
+	config.callsign = "SMOKE"
 	game = load("res://scenes/game.tscn").instantiate() as RiftGame
 	game.name = "Game"
 	game.combat_event.connect(_on_combat_event)

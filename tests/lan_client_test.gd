@@ -3,6 +3,7 @@ extends SceneTree
 ## packets through RiftGame.submit_input; it never calls host damage methods.
 
 const Rules = preload("res://scripts/core/match_rules.gd")
+const ConfigScript = preload("res://scripts/autoload/game_config.gd")
 var game: RiftGame
 var shots: int = 0
 var hits: int = 0
@@ -15,10 +16,11 @@ func _run() -> void:
 	var port := int(OS.get_environment("RIFT_TEST_PORT"))
 	if port == 0:
 		port = 46757
-	GameConfig.session_mode = GameConfig.SessionMode.CLIENT
-	GameConfig.callsign = "LAN_CLIENT"
-	GameConfig.host_address = "127.0.0.1"
-	GameConfig.port = port
+	var config: Variant = root.get_node("GameConfig")
+	config.session_mode = ConfigScript.SessionMode.CLIENT
+	config.callsign = "LAN_CLIENT"
+	config.host_address = "127.0.0.1"
+	config.port = port
 	var peer := ENetMultiplayerPeer.new()
 	var error := peer.create_client("127.0.0.1", port)
 	if error != OK:

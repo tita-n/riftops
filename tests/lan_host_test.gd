@@ -3,6 +3,7 @@ extends SceneTree
 ## observes client-driven input, host raycasts, combat state and network events.
 
 const Rules = preload("res://scripts/core/match_rules.gd")
+const ConfigScript = preload("res://scripts/autoload/game_config.gd")
 var game: RiftGame
 var shots: int = 0
 var hits: int = 0
@@ -17,9 +18,10 @@ func _run() -> void:
 	var port := int(OS.get_environment("RIFT_TEST_PORT"))
 	if port == 0:
 		port = 46757
-	GameConfig.session_mode = GameConfig.SessionMode.HOST
-	GameConfig.callsign = "LAN_HOST"
-	GameConfig.port = port
+	var config: Variant = root.get_node("GameConfig")
+	config.session_mode = ConfigScript.SessionMode.HOST
+	config.callsign = "LAN_HOST"
+	config.port = port
 	var peer := ENetMultiplayerPeer.new()
 	var error := peer.create_server(port, 1)
 	if error != OK:
