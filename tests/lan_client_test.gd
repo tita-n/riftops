@@ -4,7 +4,7 @@ extends SceneTree
 
 const Rules = preload("res://scripts/core/match_rules.gd")
 const ConfigScript = preload("res://scripts/autoload/game_config.gd")
-var game: RiftGame
+var game: Variant
 var shots: int = 0
 var hits: int = 0
 var kills: int = 0
@@ -33,7 +33,7 @@ func _run() -> void:
 		quit(1)
 		return
 	multiplayer.multiplayer_peer = peer
-	game = load("res://scenes/game.tscn").instantiate() as RiftGame
+	game = load("res://scenes/game.tscn").instantiate()
 	game.name = "Game"
 	game.combat_event.connect(_on_combat_event)
 	root.add_child(game)

@@ -3,7 +3,7 @@ extends SceneTree
 
 const Rules = preload("res://scripts/core/match_rules.gd")
 const ConfigScript = preload("res://scripts/autoload/game_config.gd")
-var game: RiftGame
+var game: Variant
 var failures: int = 0
 var shots: int = 0
 var hits: int = 0
@@ -21,7 +21,7 @@ func _run() -> void:
 	var config: Variant = root.get_node("GameConfig")
 	config.session_mode = ConfigScript.SessionMode.SOLO
 	config.callsign = "SMOKE"
-	game = load("res://scenes/game.tscn").instantiate() as RiftGame
+	game = load("res://scenes/game.tscn").instantiate()
 	game.name = "Game"
 	game.combat_event.connect(_on_combat_event)
 	root.add_child(game)
