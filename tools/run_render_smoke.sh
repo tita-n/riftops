@@ -44,6 +44,7 @@ test -s build/logs/solo-combat-render.png
 grep -q 'RENDER_SMOKE_RESULT PASS' "$LOG"
 run_render asset_render_smoke.gd "$ASSET_LOG"
 test -s build/logs/asset-pipeline-render.png
+test -s build/logs/kestrel-locomotion-render.png
 grep -q 'ASSET_RENDER_RESULT PASS' "$ASSET_LOG"
 if [ "${GITHUB_ACTIONS:-false}" = 'true' ]; then
   grep -hE '^(RENDER_EVIDENCE|RENDER_SMOKE_RESULT PASS|ASSET_RENDER_EVIDENCE|ASSET_RENDER_RESULT PASS)' \

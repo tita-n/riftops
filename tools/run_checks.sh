@@ -8,7 +8,7 @@ cd "$ROOT"
 
 annotate_errors() {
   local log="$1"
-  grep -E 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script|^FAIL \[|^ERROR:|SCENE_FAIL|SCENE_SMOKE_RESULT FAIL|LAN_.*_FAIL|LAN_INTEGRATION_RESULT FAIL|WATCHDOG' "$log" 2>/dev/null | \
+  grep -E 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script|^FAIL \[|^ERROR:|ASSET_SMOKE_FAIL|ASSET_SMOKE_RESULT FAIL|SCENE_FAIL|SCENE_SMOKE_RESULT FAIL|LAN_.*_FAIL|LAN_INTEGRATION_RESULT FAIL|WATCHDOG' "$log" 2>/dev/null | \
     while IFS= read -r line; do printf '::error::%s\n' "$line"; done
 }
 
