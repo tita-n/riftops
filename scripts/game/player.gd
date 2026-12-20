@@ -1,7 +1,9 @@
 class_name RiftPlayer
 extends CharacterBody3D
-## Shared host/client operative controller and third-person primitive-mesh presentation.
+## Shared host/client operative controller and third-person presentation.
+## Imported Kestrel animation is presentation-only; collision and authority stay here.
 
+const OperatorPresentation = preload("res://scripts/game/operator_presentation.gd")
 const SPEED: float = 5.4
 const ACCELERATION: float = 16.0
 const GRAVITY: float = 18.0
@@ -21,6 +23,7 @@ var visual_root: Node3D
 var weapon_pivot: Node3D
 var muzzle: Marker3D
 var muzzle_flash: MeshInstance3D
+var operator_presentation: RiftOperatorPresentation
 var camera_rig: SpringArm3D
 var camera: Camera3D
 var name_label: Label3D
@@ -34,6 +37,13 @@ var _walk_time: float = 0.0
 var _alive: bool = true
 var _protected: bool = false
 var _last_label: String = ""
+var _previous_health: float = 100.0
+var _was_reloading: bool = false
+var _crouching_visual: bool = false
+var _sliding_visual: bool = false
+var _aiming_visual: bool = false
+var _sprinting_visual: bool = false
+var _using_imported_presentation: bool = false
 
 func configure(id: int, display_name: String, local: bool, color: Color) -> void:
 	player_id = id
@@ -49,6 +59,7 @@ func _ready() -> void:
 	safe_margin = 0.02
 	_build_collision()
 	_build_model()
+	_build_operator_presentation()
 	_build_camera()
 	set_aim(aim_yaw, aim_pitch)
 	set_alive(true)
@@ -118,6 +129,18 @@ func _build_model() -> void:
 	shield.scale = Vector3(1.0, 1.25, 1.0)
 	shield.visible = false
 	shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _build_operator_presentation() -> void:
+	operator_presentation = OperatorPresentation.new()
+	operator_presentation.name = "KestrelPresentation"
+	operator_presentation.configure("alpha" if player_id == 1 else "beta")
+	add_child(operator_presentation)
+	# The original primitives remain a deterministic fallback and visual
+	# reference until imported art has passed rendered/physical-device review.
+	_using_imported_presentation = is_instance_valid(operator_presentation.model) and is_instance_valid(operator_presentation.animation_player)
+	visual_root.visible = not _using_imported_presentation
+	if is_instance_valid(muzzle_flash):
+		muzzle_flash.visible = false
 
 func _build_camera() -> void:
 	camera_rig = SpringArm3D.new()
@@ -199,6 +222,13 @@ func set_network_target(position_value: Vector3, yaw: float, pitch: float) -> vo
 func set_state_visual(state: PlayerState) -> void:
 	set_alive(state.alive)
 	set_protected(state.spawn_protection > 0.0 and state.alive)
+	if is_instance_valid(operator_presentation):
+		if state.health < _previous_health and state.alive:
+			operator_presentation.play_hit()
+		_previous_health = state.health
+		if state.reload_remaining > 0.0 and not _was_reloading:
+			operator_presentation.play_reload()
+		_was_reloading = state.reload_remaining > 0.0
 	var label_text := "%s  %d HP" % [state.callsign, ceili(state.health)]
 	if not state.alive:
 		label_text = "%s  DOWN %.1f" % [state.callsign, state.respawn_remaining]
@@ -210,7 +240,9 @@ func set_state_visual(state: PlayerState) -> void:
 func set_alive(value: bool) -> void:
 	_alive = value
 	if is_instance_valid(visual_root):
-		visual_root.visible = value
+		visual_root.visible = value and not _using_imported_presentation
+	if is_instance_valid(operator_presentation):
+		operator_presentation.set_alive(value)
 	if is_instance_valid(name_label):
 		name_label.visible = value and not is_local
 	if is_instance_valid(collision):
@@ -256,13 +288,21 @@ func get_aim_direction() -> Vector3:
 	return Vector3(-sin(aim_yaw) * horizontal, sin(aim_pitch), -cos(aim_yaw) * horizontal).normalized()
 
 func get_muzzle_position() -> Vector3:
+	# Authoritative hitscan origin remains unchanged during the art milestone.
 	return muzzle.global_position if is_instance_valid(muzzle) else global_position + Vector3(0, 1.3, 0)
+
+func get_visual_muzzle_position() -> Vector3:
+	if is_instance_valid(operator_presentation):
+		return operator_presentation.get_muzzle_position(get_muzzle_position())
+	return get_muzzle_position()
 
 func play_shot() -> void:
 	_recoil = 1.0
 	_flash_remaining = 0.045
+	if is_instance_valid(operator_presentation):
+		operator_presentation.play_shot()
 	if is_instance_valid(muzzle_flash):
-		muzzle_flash.visible = true
+		muzzle_flash.visible = not _using_imported_presentation
 
 func _process(delta: float) -> void:
 	if network_interpolation:
@@ -272,13 +312,16 @@ func _process(delta: float) -> void:
 	_recoil = maxf(0.0, _recoil - delta * 9.0)
 	_flash_remaining = maxf(0.0, _flash_remaining - delta)
 	if is_instance_valid(muzzle_flash):
-		muzzle_flash.visible = _flash_remaining > 0.0 and _alive
+		muzzle_flash.visible = _flash_remaining > 0.0 and _alive and not _using_imported_presentation
 	if is_instance_valid(weapon_pivot):
 		weapon_pivot.position.z = -0.12 + _recoil * 0.09
 	var speed_ratio := clampf(Vector2(velocity.x, velocity.z).length() / SPEED, 0.0, 1.0)
 	_walk_time += delta * speed_ratio
 	if is_instance_valid(visual_root):
 		visual_root.position.y = sin(_walk_time * 11.0) * 0.025 * speed_ratio
+		visual_root.visible = _alive and not _using_imported_presentation
+	if is_instance_valid(operator_presentation):
+		operator_presentation.update_locomotion(speed_ratio, _sprinting_visual, _aiming_visual, _crouching_visual, _sliding_visual, not is_on_floor())
 	if is_instance_valid(shield) and shield.visible:
 		var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.008) * 0.035
 		shield.scale = Vector3(pulse, 1.25 * pulse, pulse)

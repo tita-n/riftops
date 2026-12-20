@@ -29,13 +29,19 @@ class AssetPipelineTests(unittest.TestCase):
 
     def test_skin_weights_are_normalized_and_unknown_bones_fail(self) -> None:
         builder = MeshBuilder(["root", "child"])
-        builder.add(rounded_box((0.2, 0.2, 0.2), 6, 3), "material", bone="root",
+        builder.add(rounded_box((0.2, 0.2, 0.2), 6, 3), "rigid", bone="root")
+        builder.add(rounded_box((0.2, 0.2, 0.2), 6, 3), "blended",
                     weight_fn=lambda _p: [("root", 0.25), ("child", 0.75)])
-        bucket = next(iter(builder.buckets.values()))
-        for weights in bucket["weights"]:
-            self.assertAlmostEqual(sum(weight for _, weight in weights), 1.0)
+        for bucket in builder.buckets.values():
+            for weights in bucket["weights"]:
+                self.assertAlmostEqual(sum(weight for _, weight in weights), 1.0)
+        blended = builder.buckets["blended"]["weights"][0]
+        self.assertEqual({name for name, _weight in blended}, {0, 1})
         with self.assertRaises(ValueError):
             builder.add(rounded_box((0.2, 0.2, 0.2), 6, 3), "material", bone="missing")
+        with self.assertRaisesRegex(ValueError, "mutually exclusive"):
+            builder.add(rounded_box((0.2, 0.2, 0.2), 6, 3), "material", bone="root",
+                        weight_fn=lambda _p: [("child", 1.0)])
 
     def test_glb_round_trip(self) -> None:
         builder = MeshBuilder()
@@ -69,13 +75,29 @@ class AssetPipelineTests(unittest.TestCase):
         self.assertTrue(report.errors)
 
     def test_committed_character_has_real_skin_and_clips(self) -> None:
-        document, _binary = read_glb(ROOT / "assets/characters/kestrel/kestrel_pipeline.glb")
-        self.assertEqual(len(document.get("skins", [])), 1)
-        self.assertGreaterEqual(len(document["skins"][0]["joints"]), 16)
-        self.assertEqual({animation["name"] for animation in document.get("animations", [])}, {"idle", "walk"})
-        for primitive in document["meshes"][0]["primitives"]:
-            self.assertIn("JOINTS_0", primitive["attributes"])
-            self.assertIn("WEIGHTS_0", primitive["attributes"])
+        expected_clips = {"idle", "walk", "run", "sprint", "jump", "crouch", "slide", "aim", "fire", "reload", "equip", "hit", "death", "respawn"}
+        shared_joints = None
+        shared_rest = None
+        for variant in ("pipeline", "alpha", "beta"):
+            with self.subTest(variant=variant):
+                document, _binary = read_glb(ROOT / f"assets/characters/kestrel/kestrel_{variant}.glb")
+                self.assertEqual(len(document.get("skins", [])), 1)
+                joints = document["skins"][0]["joints"]
+                self.assertEqual(len(joints), 22)
+                joint_names = [document["nodes"][index]["name"] for index in joints]
+                rest = [document["nodes"][index].get("translation", [0.0, 0.0, 0.0]) for index in joints]
+                if shared_joints is None:
+                    shared_joints, shared_rest = joint_names, rest
+                self.assertEqual(joint_names, shared_joints)
+                self.assertEqual(rest, shared_rest)
+                animations = document.get("animations", [])
+                self.assertEqual({animation["name"] for animation in animations}, expected_clips)
+                for animation in animations:
+                    rotation_targets = {channel["target"]["node"] for channel in animation["channels"] if channel["target"]["path"] == "rotation"}
+                    self.assertEqual(rotation_targets, set(joints), animation["name"])
+                for primitive in document["meshes"][0]["primitives"]:
+                    self.assertIn("JOINTS_0", primitive["attributes"])
+                    self.assertIn("WEIGHTS_0", primitive["attributes"])
 
 
 if __name__ == "__main__":

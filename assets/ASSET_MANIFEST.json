@@ -7,19 +7,63 @@
       "category": "character",
       "commercial_use": "owner-authorized for RIFT OPS",
       "final_path": "assets/characters/kestrel/kestrel_pipeline.glb",
-      "final_sha256": "d87b79de51e6f10040ea0bcf524040f480ba02e1701f7540e0f9c40ea50e2fde",
+      "final_sha256": "fe2a1c6ebad140371a056c63a5ae27d12dfa4507348d44866e3b443bc0302f15",
       "id": "chr_kestrel_pipeline",
       "item_url": "",
       "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
       "license_url": "",
       "modification_permission": "owner-authorized for RIFT OPS",
-      "modifications": "Original segmented armor/fabric mesh, 22-joint skin, idle/walk skeletal clips and hand sockets",
+      "modifications": "Original segmented armor/fabric mesh, 22-joint skin, 14 skeletal clips and hand sockets",
       "original_filename": "tools/asset_processing/generate_original_assets.py",
       "redistribution_permission": "owner-authorized within RIFT OPS",
       "runtime_resource": "res://assets/characters/kestrel/kestrel_pipeline.glb",
       "source": "original",
-      "source_sha256": "62798d76de71a3414eaf61047b7c1886c1bf2c7659a00b4f8dae492e8415dddf",
+      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
       "title": "Kestrel pipeline-proof rigged operator",
+      "verification_status": "binary generation complete; Godot import/render verification pending"
+    },
+    {
+      "acquisition_date": "2026-12-19",
+      "attribution": "RIFT OPS original procedural asset; no third-party attribution required",
+      "author": "RIFT OPS project \u2014 original procedural work",
+      "category": "character",
+      "commercial_use": "owner-authorized for RIFT OPS",
+      "final_path": "assets/characters/kestrel/kestrel_alpha.glb",
+      "final_sha256": "3c84fe38fd0da9ac3d2dc04d70e08967f32e9df23e0af507f0d39beb4dae0753",
+      "id": "chr_kestrel_alpha",
+      "item_url": "",
+      "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
+      "license_url": "",
+      "modification_permission": "owner-authorized for RIFT OPS",
+      "modifications": "Shared 22-joint rig; reconnaissance pack, antenna, shoulder markings and cyan equipment; 14 skeletal clips",
+      "original_filename": "tools/asset_processing/generate_original_assets.py",
+      "redistribution_permission": "owner-authorized within RIFT OPS",
+      "runtime_resource": "res://assets/characters/kestrel/kestrel_alpha.glb",
+      "source": "original",
+      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
+      "title": "Kestrel Alpha reconnaissance variant",
+      "verification_status": "binary generation complete; Godot import/render verification pending"
+    },
+    {
+      "acquisition_date": "2026-12-19",
+      "attribution": "RIFT OPS original procedural asset; no third-party attribution required",
+      "author": "RIFT OPS project \u2014 original procedural work",
+      "category": "character",
+      "commercial_use": "owner-authorized for RIFT OPS",
+      "final_path": "assets/characters/kestrel/kestrel_beta.glb",
+      "final_sha256": "1059e9350bcc641f37acfe38477122f2d5febfe6c567df14736eb18e80635ef5",
+      "id": "chr_kestrel_beta",
+      "item_url": "",
+      "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
+      "license_url": "",
+      "modification_permission": "owner-authorized for RIFT OPS",
+      "modifications": "Shared 22-joint rig; heavy pack, helmet crest, shoulder/leg armor and amber equipment; 14 skeletal clips",
+      "original_filename": "tools/asset_processing/generate_original_assets.py",
+      "redistribution_permission": "owner-authorized within RIFT OPS",
+      "runtime_resource": "res://assets/characters/kestrel/kestrel_beta.glb",
+      "source": "original",
+      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
+      "title": "Kestrel Beta assault variant",
       "verification_status": "binary generation complete; Godot import/render verification pending"
     },
     {
@@ -40,7 +84,7 @@
       "redistribution_permission": "owner-authorized within RIFT OPS",
       "runtime_resource": "res://assets/weapons/ar7/ar7_pipeline.glb",
       "source": "original",
-      "source_sha256": "62798d76de71a3414eaf61047b7c1886c1bf2c7659a00b4f8dae492e8415dddf",
+      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
       "title": "AR-7 pipeline-proof rifle",
       "verification_status": "binary generation complete; Godot import/render verification pending"
     },
@@ -62,7 +106,7 @@
       "redistribution_permission": "owner-authorized within RIFT OPS",
       "runtime_resource": "res://assets/environments/shared/foundry_crate_pipeline.glb",
       "source": "original",
-      "source_sha256": "62798d76de71a3414eaf61047b7c1886c1bf2c7659a00b4f8dae492e8415dddf",
+      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
       "title": "Foundry pipeline-proof cargo crate",
       "verification_status": "binary generation complete; Godot import/render verification pending"
     },
@@ -335,6 +379,24 @@
   "format_version": 1,
   "generated_by": "tools/asset_processing/generate_original_assets.py",
   "notes": "Pipeline-proof GLBs are original procedural integration assets, not final visual acceptance. No third-party art assets are included.",
+  "producer_sources": [
+    {
+      "path": "tools/asset_processing/geometry.py",
+      "sha256": "52165f099b44828a9b6d216e2f9ebc2fc2bf6033ae00ea289d2e66dd2331990f"
+    },
+    {
+      "path": "tools/asset_processing/gltf_builder.py",
+      "sha256": "1c7c6e021e092d04273e417845f28789e92326f033a89c17639738178560ad1e"
+    },
+    {
+      "path": "tools/asset_processing/animation_library.py",
+      "sha256": "abfcb1b51e0620be9c2df7d518bcbe869139419b3c1896d3e39721d474fb4a5d"
+    },
+    {
+      "path": "tools/asset_processing/generate_original_assets.py",
+      "sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40"
+    }
+  ],
   "project": "RIFT OPS",
   "source_files": [
     {
@@ -390,8 +452,56 @@
       "generator": "tools/asset_processing/generate_original_assets.py",
       "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
       "origin": "original",
+      "path": "art_source/textures/kestrel_alpha_base.png",
+      "sha256": "90c74e7426454658d4c8b0939d40c43a00102fb70338e1a879569cd8e63849b3"
+    },
+    {
+      "export_included": false,
+      "generator": "tools/asset_processing/generate_original_assets.py",
+      "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
+      "origin": "original",
+      "path": "art_source/textures/kestrel_alpha_normal.png",
+      "sha256": "bb4c939f936b5b8ffca09cde64b70b1182998eac2b4e7a5d5cb0d2bc452ed1b0"
+    },
+    {
+      "export_included": false,
+      "generator": "tools/asset_processing/generate_original_assets.py",
+      "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
+      "origin": "original",
+      "path": "art_source/textures/kestrel_alpha_orm.png",
+      "sha256": "f99fd2b39d19614c03e08ff51d62b9ccfeecf00cdb9a56311e907f707efedf35"
+    },
+    {
+      "export_included": false,
+      "generator": "tools/asset_processing/generate_original_assets.py",
+      "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
+      "origin": "original",
       "path": "art_source/textures/kestrel_base.png",
       "sha256": "4c0ca2ef009dcad15e69c631315555b4d016d61a6657f5432fd186df9dae7ac4"
+    },
+    {
+      "export_included": false,
+      "generator": "tools/asset_processing/generate_original_assets.py",
+      "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
+      "origin": "original",
+      "path": "art_source/textures/kestrel_beta_base.png",
+      "sha256": "00d72a508fe106d21a19c298f003d1cc73176b4863862d5e5ceaed4eea7df95f"
+    },
+    {
+      "export_included": false,
+      "generator": "tools/asset_processing/generate_original_assets.py",
+      "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
+      "origin": "original",
+      "path": "art_source/textures/kestrel_beta_normal.png",
+      "sha256": "bb4c939f936b5b8ffca09cde64b70b1182998eac2b4e7a5d5cb0d2bc452ed1b0"
+    },
+    {
+      "export_included": false,
+      "generator": "tools/asset_processing/generate_original_assets.py",
+      "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
+      "origin": "original",
+      "path": "art_source/textures/kestrel_beta_orm.png",
+      "sha256": "f99fd2b39d19614c03e08ff51d62b9ccfeecf00cdb9a56311e907f707efedf35"
     },
     {
       "export_included": false,

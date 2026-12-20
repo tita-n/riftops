@@ -15,6 +15,8 @@ from pathlib import Path
 
 REQUIRED = {
     "kestrel_pipeline": b"kestrel_pipeline",
+    "kestrel_alpha": b"kestrel_alpha",
+    "kestrel_beta": b"kestrel_beta",
     "ar7_pipeline": b"ar7_pipeline",
     "foundry_crate_pipeline": b"foundry_crate_pipeline",
 }

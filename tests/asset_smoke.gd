@@ -1,12 +1,15 @@
 extends SceneTree
-## Actual Godot import/resource/skeletal playback checks for the P1.1 proof set.
-## Run after the editor import step; this is not a binary-only glTF check.
+## Actual Godot import/resource/skeletal playback checks for the original assets.
+## Run after editor import; binary validation alone is not runtime evidence.
+
+const Presentation = preload("res://scripts/game/operator_presentation.gd")
+const REQUIRED_CLIPS: Array[String] = ["idle", "walk", "run", "sprint", "jump", "crouch", "slide", "aim", "fire", "reload", "equip", "hit", "death", "respawn"]
 
 var failures: int = 0
 var evidence: Dictionary = {}
 
 func _initialize() -> void:
-	create_timer(35.0).timeout.connect(_watchdog)
+	create_timer(45.0).timeout.connect(_watchdog)
 	call_deferred("_run")
 
 func _watchdog() -> void:
@@ -14,52 +17,93 @@ func _watchdog() -> void:
 	quit(2)
 
 func _run() -> void:
-	var character_scene := load("res://assets/characters/kestrel/kestrel_pipeline.glb") as PackedScene
-	_check(character_scene != null, "Kestrel GLB imports as a PackedScene")
-	if character_scene == null:
-		_finish()
-		return
-	var character := character_scene.instantiate()
-	root.add_child(character)
-	await process_frame
-	var skeletons := _of_class(character, "Skeleton3D")
-	_check(skeletons.size() == 1, "Kestrel imports one Skeleton3D")
-	var players := _of_class(character, "AnimationPlayer")
-	_check(players.size() == 1, "Kestrel imports one AnimationPlayer")
-	var meshes := _of_class(character, "MeshInstance3D")
-	_check(meshes.size() > 0, "Kestrel imports render meshes")
-	if skeletons.size() == 1 and players.size() == 1:
-		var skeleton := skeletons[0] as Skeleton3D
-		var player := players[0] as AnimationPlayer
-		_check(skeleton.get_bone_count() >= 16, "Kestrel skeleton has a humanoid joint set")
-		var animation_names := player.get_animation_list()
-		_check(animation_names.has("idle") and animation_names.has("walk"), "idle and walk clips survive Godot import")
-		for clip in ["idle", "walk"]:
-			if animation_names.has(clip):
-				var animation := player.get_animation(clip)
-				_check(animation != null and animation.get_track_count() > 0 and animation.length > 0.0, clip + " has real tracks and duration")
-		var bone_index := skeleton.find_bone("shin.L")
-		_check(bone_index >= 0, "named shin.L bone survives import")
-		if bone_index >= 0 and animation_names.has("walk"):
-			player.stop()
-			player.play("walk")
-			player.seek(0.0, true)
-			await process_frame
-			var rest_pose := skeleton.get_bone_global_pose(bone_index)
-			player.seek(0.25, true)
-			await process_frame
-			var animated_pose := skeleton.get_bone_global_pose(bone_index)
-			_check(animated_pose != rest_pose, "walk playback changes the actual Skeleton3D bone pose")
-			evidence["walk_pose_changed"] = animated_pose != rest_pose
-			player.stop()
-		evidence["bones"] = skeleton.get_bone_count()
-		evidence["clips"] = animation_names
-	_check(_has_named(character, "weapon_primary_grip"), "primary hand attachment survives import")
-	_check(_has_named(character, "weapon_support_grip"), "support hand attachment survives import")
-	_check(_materials_have_pbr(meshes), "imported character materials retain PBR texture maps")
-	evidence["character_meshes"] = meshes.size()
-	character.queue_free()
-	await process_frame
+	var variant_evidence: Dictionary = {}
+	var total_character_meshes: int = 0
+	for variant in ["pipeline", "alpha", "beta"]:
+		var path := "res://assets/characters/kestrel/kestrel_%s.glb" % variant
+		var character_scene := load(path) as PackedScene
+		_check(character_scene != null, variant + " Kestrel GLB imports as a PackedScene")
+		if character_scene == null:
+			continue
+		var character := character_scene.instantiate()
+		root.add_child(character)
+		await process_frame
+		var skeletons := _of_class(character, "Skeleton3D")
+		var players := _of_class(character, "AnimationPlayer")
+		var meshes := _of_class(character, "MeshInstance3D")
+		total_character_meshes += meshes.size()
+		_check(skeletons.size() == 1, variant + " imports one Skeleton3D")
+		_check(players.size() == 1, variant + " imports one AnimationPlayer")
+		_check(meshes.size() > 0, variant + " imports render meshes")
+		var pose_changed := false
+		var clip_count := 0
+		var bone_count := 0
+		if skeletons.size() == 1 and players.size() == 1:
+			var skeleton := skeletons[0] as Skeleton3D
+			var player := players[0] as AnimationPlayer
+			bone_count = skeleton.get_bone_count()
+			_check(bone_count == 22, variant + " skeleton retains the shared 22-joint set")
+			var animation_names := player.get_animation_list()
+			clip_count = animation_names.size()
+			for clip in REQUIRED_CLIPS:
+				_check(animation_names.has(clip), variant + " clip survives import: " + clip)
+				if animation_names.has(clip):
+					var animation := player.get_animation(clip)
+					_check(animation != null and animation.get_track_count() >= 22 and animation.length > 0.0, variant + " clip has a complete pose and duration: " + clip)
+			var bone_index := skeleton.find_bone("shin.L")
+			_check(bone_index >= 0, variant + " named shin.L bone survives import")
+			if bone_index >= 0 and animation_names.has("walk"):
+				player.stop()
+				player.play("walk")
+				player.seek(0.0, true)
+				await process_frame
+				var rest_pose := skeleton.get_bone_global_pose(bone_index)
+				player.seek(0.25, true)
+				await process_frame
+				var animated_pose := skeleton.get_bone_global_pose(bone_index)
+				pose_changed = animated_pose != rest_pose
+				_check(pose_changed, variant + " walk playback changes the actual Skeleton3D bone pose")
+				player.stop()
+		_check(_has_named(character, "weapon_primary_grip"), variant + " primary hand attachment survives import")
+		_check(_has_named(character, "weapon_support_grip"), variant + " support hand attachment survives import")
+		_check(_materials_have_pbr(meshes), variant + " imported character materials retain PBR texture maps")
+		variant_evidence[variant] = {"bones": bone_count, "clips": clip_count, "meshes": meshes.size(), "walk_pose_changed": pose_changed}
+		character.queue_free()
+		await process_frame
+	evidence["variants"] = variant_evidence
+	evidence["character_meshes"] = total_character_meshes
+	evidence["required_clips"] = REQUIRED_CLIPS
+
+	var controller_evidence: Dictionary = {}
+	for variant in ["alpha", "beta"]:
+		var presentation := Presentation.new()
+		presentation.configure(variant)
+		root.add_child(presentation)
+		await process_frame
+		_check(presentation.model != null and presentation.skeleton != null and presentation.animation_player != null, variant + " presentation controller instantiates imported rig")
+		_check(presentation.weapon_root != null and presentation.muzzle_marker != null, variant + " presentation attaches rifle and finds muzzle")
+		var loops_valid := true
+		for clip in Presentation.LOOP_CLIPS:
+			if presentation.has_clip(clip):
+				loops_valid = loops_valid and presentation.animation_player.get_animation(clip).loop_mode == Animation.LOOP_LINEAR
+		_check(loops_valid, variant + " controller explicitly configures locomotion loop modes")
+		presentation.update_locomotion(1.0, false, false, false, false, false)
+		_check(presentation.current_clip == "run", variant + " normal full-speed movement selects run, not sprint")
+		presentation.update_locomotion(1.0, true, false, false, false, false)
+		_check(presentation.current_clip == "sprint", variant + " explicit sprint state selects sprint")
+		presentation.play_shot()
+		_check(presentation.current_clip == "fire", variant + " shot feedback selects fire clip")
+		presentation.play_reload()
+		_check(presentation.current_clip == "reload", variant + " reload feedback selects reload clip")
+		presentation.set_alive(false)
+		_check(presentation.current_clip == "death", variant + " elimination selects death clip")
+		presentation.set_alive(true)
+		_check(presentation.current_clip == "respawn" and presentation.animation_player.speed_scale == 1.0, variant + " respawn restarts animation playback")
+		var imported_clip_count: int = presentation.animation_player.get_animation_list().size() if presentation.animation_player != null else 0
+		controller_evidence[variant] = {"clips": imported_clip_count, "weapon_attached": presentation.weapon_root != null, "muzzle_attached": presentation.muzzle_marker != null}
+		presentation.queue_free()
+		await process_frame
+	evidence["controllers"] = controller_evidence
 
 	var weapon_scene := load("res://assets/weapons/ar7/ar7_pipeline.glb") as PackedScene
 	_check(weapon_scene != null, "AR-7 GLB imports as a PackedScene")

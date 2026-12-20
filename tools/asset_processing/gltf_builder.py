@@ -31,6 +31,8 @@ class MeshBuilder:
             smooth: bool = True) -> None:
         if self.joint_names is not None and bone is None and weight_fn is None:
             raise ValueError("skinned geometry needs a bone or weight_fn")
+        if bone is not None and weight_fn is not None:
+            raise ValueError("bone and weight_fn are mutually exclusive; choose one skinning method")
         if bone is not None and self.joint_names is not None and bone not in self.joint_names:
             raise ValueError(f"unknown joint {bone}")
         matrix = identity() if matrix is None else matrix

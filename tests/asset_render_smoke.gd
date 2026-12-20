@@ -1,6 +1,8 @@
 extends SceneTree
-## Render the actual imported P1.1 GLBs with Compatibility/OpenGL under Xvfb.
-## This capture is evidence of rendering, not a substitute for human art review.
+## Render the actual imported Kestrel variants/controller with Compatibility/OpenGL.
+## Captures are evidence of rendering, not a substitute for human art review.
+
+const Presentation = preload("res://scripts/game/operator_presentation.gd")
 
 var failures: int = 0
 
@@ -49,47 +51,56 @@ func _run() -> void:
 	floor_mesh.position.y = -0.025
 	stage.add_child(floor_mesh)
 
-	var character_scene := load("res://assets/characters/kestrel/kestrel_pipeline.glb") as PackedScene
-	var weapon_scene := load("res://assets/weapons/ar7/ar7_pipeline.glb") as PackedScene
+	var alpha := Presentation.new()
+	alpha.configure("alpha")
+	alpha.position = Vector3(-0.72, 0.0, 0.0)
+	alpha.rotation.y = -0.16
+	stage.add_child(alpha)
+	var beta := Presentation.new()
+	beta.configure("beta")
+	beta.position = Vector3(0.72, 0.0, 0.0)
+	beta.rotation.y = 0.16
+	stage.add_child(beta)
 	var crate_scene := load("res://assets/environments/shared/foundry_crate_pipeline.glb") as PackedScene
-	_check(character_scene != null and weapon_scene != null and crate_scene != null, "all proof GLBs load for rendering")
-	if character_scene == null or weapon_scene == null or crate_scene == null:
+	_check(crate_scene != null, "Foundry crate GLB loads for rendering")
+	_check(alpha.model != null and beta.model != null, "both Kestrel variants load for rendering")
+	_check(alpha.weapon_root != null and beta.weapon_root != null, "both presentation controllers attach their rifles")
+	if crate_scene == null or alpha.model == null or beta.model == null:
 		_finish()
 		return
-	var character := character_scene.instantiate()
-	character.position = Vector3(-0.85, 0.0, 0.0)
-	stage.add_child(character)
-	var weapon := weapon_scene.instantiate()
-	weapon.position = Vector3(0.85, 1.15, -0.15)
-	weapon.rotation_degrees = Vector3(0.0, -22.0, -8.0)
-	stage.add_child(weapon)
 	var crate := crate_scene.instantiate()
-	crate.position = Vector3(0.7, 0.0, 1.65)
+	crate.position = Vector3(0.0, 0.0, 1.65)
 	crate.rotation_degrees.y = -18.0
 	stage.add_child(crate)
-	var players := _of_class(character, "AnimationPlayer")
-	if players.size() == 1:
-		var player := players[0] as AnimationPlayer
-		if player.get_animation_list().has("walk"):
-			player.play("walk")
-			player.seek(0.25, true)
-			_check(true, "render stage plays imported walk clip")
-		else:
-			_check(false, "render stage has walk clip")
+	alpha.play_clip("aim", 0.0, true)
+	beta.play_clip("aim", 0.0, true)
+	if alpha.animation_player != null and beta.animation_player != null:
+		alpha.animation_player.seek(0.25, true)
+		beta.animation_player.seek(0.25, true)
+		_check(true, "render stage plays imported aim clips on both variants")
 	else:
-		_check(false, "render stage has AnimationPlayer")
+		_check(false, "render stage has both AnimationPlayers")
 	var camera := Camera3D.new()
-	camera.position = Vector3(3.0, 2.15, -4.4)
-	camera.fov = 52.0
+	camera.position = Vector3(3.4, 2.3, -5.4)
+	camera.fov = 50.0
 	camera.near = 0.05
 	camera.far = 100.0
 	stage.add_child(camera)
-	camera.look_at(Vector3(0.0, 0.95, 0.25))
+	camera.look_at(Vector3(0.0, 1.0, 0.25))
 	camera.current = true
 	for index in range(10):
 		await process_frame
 	var captured := await _capture("asset-pipeline-render.png")
-	_check(captured, "imported skinned character, weapon and crate render a nonblank frame")
+	_check(captured, "both imported skinned variants, attached weapons and crate render a nonblank frame")
+	alpha.play_clip("walk", 0.0, true)
+	beta.play_clip("sprint", 0.0, true)
+	if alpha.animation_player != null and beta.animation_player != null:
+		alpha.animation_player.seek(0.25, true)
+		beta.animation_player.seek(0.325, true)
+	for index in range(4):
+		await process_frame
+	captured = await _capture("kestrel-locomotion-render.png")
+	_check(captured, "imported walk and sprint poses render a nonblank frame")
 	_finish()
 
 func _of_class(node: Node, type_name: String) -> Array[Node]:

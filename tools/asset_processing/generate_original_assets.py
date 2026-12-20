@@ -29,8 +29,15 @@ from geometry import (Mat4, Vec3, basis_from_y, euler, identity, local_trs, mat_
                       rounded_box, box, torus, vadd, vsub, vmul, vlength,
                       inverse_rigid)
 from gltf_builder import GlbBuilder, MeshBuilder
+from animation_library import add_animation_clips
 
 GENERATOR_REL = "tools/asset_processing/generate_original_assets.py"
+PRODUCER_RELS = [
+    "tools/asset_processing/geometry.py",
+    "tools/asset_processing/gltf_builder.py",
+    "tools/asset_processing/animation_library.py",
+    GENERATOR_REL,
+]
 GENERATION_DATE = "2026-12-19"
 COPYRIGHT = "Original RIFT OPS project asset; see assets/ASSET_MANIFEST.json"
 
@@ -208,10 +215,27 @@ def global_joint_matrices() -> dict[str, Mat4]:
     return result
 
 
-def build_character(textures: dict[str, bytes]) -> Path:
+def build_character(textures: dict[str, bytes], variant: str = "pipeline") -> Path:
+    if variant not in ("pipeline", "alpha", "beta"):
+        raise ValueError("unknown Kestrel variant: " + variant)
     names = [spec[0] for spec in JOINT_SPECS]
     builder = MeshBuilder(names)
     colors, metallic, roughness, emissive = standard_colors()
+    if variant == "alpha":
+        colors["armor"] = (0.10, 0.20, 0.25, 1.0)
+        colors["armor_light"] = (0.20, 0.42, 0.46, 1.0)
+        colors["accent"] = (0.02, 0.75, 0.82, 1.0)
+        emissive["accent"] = (0.01, 0.55, 0.62)
+        emissive["visor"] = (0.01, 0.70, 0.82)
+    elif variant == "beta":
+        colors["fabric"] = (0.055, 0.035, 0.045, 1.0)
+        colors["armor"] = (0.24, 0.15, 0.16, 1.0)
+        colors["armor_light"] = (0.46, 0.27, 0.20, 1.0)
+        colors["accent"] = (0.95, 0.42, 0.12, 1.0)
+        colors["visor"] = (0.38, 0.12, 0.025, 1.0)
+        emissive["accent"] = (0.65, 0.20, 0.025)
+        emissive["visor"] = (0.85, 0.28, 0.035)
+        emissive["warning"] = (0.40, 0.08, 0.01)
     glb = GlbBuilder()
     materials = pbr_materials(glb, textures, "kestrel", colors, metallic, roughness, emissive)
 
@@ -248,9 +272,9 @@ def build_character(textures: dict[str, bytes]) -> Path:
         upper = f"upper_arm.{side}"
         fore = f"forearm.{side}"
         hand = f"hand.{side}"
-        add(tube(shoulder, elbow, 0.105, 0.082, 12), "fabric", bone=upper,
+        add(tube(shoulder, elbow, 0.105, 0.082, 12), "fabric",
             weight_fn=limb_weights(upper, fore, elbow))
-        add(tube(elbow, wrist, 0.082, 0.060, 12), "fabric", bone=fore,
+        add(tube(elbow, wrist, 0.082, 0.060, 12), "fabric",
             weight_fn=limb_weights(fore, upper, elbow))
         mid_upper = vmul(vadd(shoulder, elbow), 0.5)
         mid_fore = vmul(vadd(elbow, wrist), 0.5)
@@ -268,9 +292,9 @@ def build_character(textures: dict[str, bytes]) -> Path:
         thigh = f"thigh.{side}"
         shin = f"shin.{side}"
         foot = f"foot.{side}"
-        add(tube(hip, knee, 0.14, 0.105, 12), "fabric", bone=thigh,
+        add(tube(hip, knee, 0.14, 0.105, 12), "fabric",
             weight_fn=limb_weights(thigh, shin, knee, 0.17, 0.30))
-        add(tube(knee, ankle, 0.105, 0.075, 12), "fabric", bone=shin,
+        add(tube(knee, ankle, 0.105, 0.075, 12), "fabric",
             weight_fn=limb_weights(shin, thigh, knee, 0.17, 0.30))
         add(rounded_box((0.24, 0.29, 0.18), 12, 6, 0.25), "armor", bone=thigh,
             matrix=basis_from_y(vsub(knee, hip), vmul(vadd(hip, knee), 0.5)))
@@ -280,8 +304,28 @@ def build_character(textures: dict[str, bytes]) -> Path:
         add(rounded_box((0.23, 0.07, 0.18), 12, 4, 0.25), "armor", (sign * 0.13, 0.12, -0.20), bone=foot)
         add(rounded_box((0.16, 0.08, 0.05), 10, 4, 0.25), "accent", (sign * 0.13, 0.47, -0.13), bone=shin)
 
-    mesh = glb.mesh("KestrelSkinnedMesh", builder, materials, True)
-    root = glb.node("Kestrel")
+    # Appearance variants share every joint and authoritative dimension, but
+    # have different equipment silhouettes as well as different palettes.
+    if variant == "alpha":
+        add(rounded_box((0.38, 0.46, 0.18), 14, 6, 0.24), "armor_light", (0.0, 1.25, 0.29), bone="chest")
+        add(rounded_box((0.28, 0.10, 0.08), 12, 4, 0.20), "accent", (0.0, 1.39, 0.40), bone="chest")
+        add(tube((0.19, 1.48, 0.20), (0.19, 1.94, 0.20), 0.014, 0.010, 8, False), "steel", bone="chest")
+        add(rounded_box((0.06, 0.06, 0.06), 8, 4, 0.30), "accent", (0.19, 1.95, 0.20), bone="chest")
+        add(rounded_box((0.30, 0.08, 0.36), 12, 4, 0.22), "fabric", (0.0, 1.43, 0.04), bone="chest")
+        for side, sign in (("L", 1.0), ("R", -1.0)):
+            add(rounded_box((0.08, 0.20, 0.24), 10, 4, 0.22), "accent", (sign * 0.39, 1.36, 0.0), bone=f"upper_arm.{side}")
+    elif variant == "beta":
+        add(rounded_box((0.52, 0.52, 0.25), 14, 6, 0.20), "armor", (0.0, 1.23, 0.31), bone="chest")
+        add(rounded_box((0.44, 0.12, 0.08), 12, 4, 0.18), "warning", (0.0, 1.40, 0.45), bone="chest")
+        add(rounded_box((0.10, 0.16, 0.34), 10, 4, 0.20), "armor_light", (0.0, 1.88, 0.02), bone="head")
+        add(rounded_box((0.30, 0.12, 0.06), 12, 4, 0.18), "dark", (0.0, 1.55, -0.17), bone="head")
+        for side, sign in (("L", 1.0), ("R", -1.0)):
+            add(rounded_box((0.28, 0.22, 0.32), 12, 5, 0.20), "armor", (sign * 0.29, 1.43, 0.0), bone=f"upper_arm.{side}")
+            add(rounded_box((0.20, 0.20, 0.08), 10, 4, 0.20), "warning", (sign * 0.14, 0.64, -0.16), bone=f"thigh.{side}")
+            add(rounded_box((0.16, 0.24, 0.18), 10, 4, 0.20), "armor", (sign * 0.14, 0.25, -0.10), bone=f"shin.{side}")
+    title = {"pipeline": "Kestrel", "alpha": "KestrelAlpha", "beta": "KestrelBeta"}[variant]
+    mesh = glb.mesh(title + "SkinnedMesh", builder, materials, True)
+    root = glb.node(title)
     joint_nodes: dict[str, int] = {}
     for name, parent, offset in JOINT_SPECS:
         joint_nodes[name] = glb.node(name, translation=list(offset))
@@ -304,48 +348,10 @@ def build_character(textures: dict[str, bytes]) -> Path:
         marker = glb.node(name, translation=list(offset), extras={"rift_attachment": True})
         glb.nodes[joint_nodes[parent]].setdefault("children", []).append(marker)
 
-    def idle(t: float) -> tuple[dict[str, Vec3], Vec3]:
-        phase = 2.0 * math.pi * t / 2.0
-        return ({"chest": (0.018 * math.sin(phase), 0.0, 0.0),
-                 "head": (0.0, 0.035 * math.sin(phase * 0.5), 0.0),
-                 "upper_arm.L": (0.035 * math.sin(phase), 0.0, 0.025),
-                 "upper_arm.R": (-0.035 * math.sin(phase), 0.0, -0.025),
-                 "forearm.L": (0.08, 0.0, 0.0), "forearm.R": (0.08, 0.0, 0.0)},
-                (0.0, 0.012 * math.sin(phase), 0.0))
+    add_animation_clips(glb, joint_nodes, JOINT_SPECS)
 
-    def walk(t: float) -> tuple[dict[str, Vec3], Vec3]:
-        phase = 2.0 * math.pi * t
-        swing = math.sin(phase)
-        return ({"thigh.L": (0.48 * swing, 0.0, 0.0), "thigh.R": (-0.48 * swing, 0.0, 0.0),
-                 "shin.L": (0.38 * max(0.0, -swing), 0.0, 0.0),
-                 "shin.R": (0.38 * max(0.0, swing), 0.0, 0.0),
-                 "upper_arm.L": (-0.34 * swing, 0.0, 0.025), "upper_arm.R": (0.34 * swing, 0.0, -0.025),
-                 "forearm.L": (0.18 + 0.10 * max(0.0, swing), 0.0, 0.0),
-                 "forearm.R": (0.18 + 0.10 * max(0.0, -swing), 0.0, 0.0),
-                 "chest": (0.025, 0.035 * swing, 0.0)},
-                (0.0, 0.022 * abs(math.sin(phase)), 0.0))
-
-    for name, times, pose in (("idle", [0.0, 0.5, 1.0, 1.5, 2.0], idle),
-                              ("walk", [0.0, 0.25, 0.5, 0.75, 1.0], walk)):
-        poses = [pose(t) for t in times]
-        animated = sorted({joint for rotations, _ in poses for joint in rotations})
-        channels = []
-        for joint in animated:
-            values = []
-            previous = None
-            for rotations, _ in poses:
-                q = quat_normalize(quat_euler(*rotations.get(joint, (0.0, 0.0, 0.0))))
-                if previous is not None and sum(a * b for a, b in zip(previous, q)) < 0.0:
-                    q = tuple(-v for v in q)
-                values.append(q)
-                previous = q
-            channels.append({"node": joint_nodes[joint], "path": "rotation", "times": times, "values": values})
-        rest_pelvis = next(spec[2] for spec in JOINT_SPECS if spec[0] == "pelvis")
-        channels.append({"node": joint_nodes["pelvis"], "path": "translation", "times": times,
-                         "values": [vadd(rest_pelvis, offset) for _, offset in poses]})
-        glb.animation(name, channels)
-
-    path = ROOT / "assets" / "characters" / "kestrel" / "kestrel_pipeline.glb"
+    filename = "kestrel_pipeline.glb" if variant == "pipeline" else "kestrel_" + variant + ".glb"
+    path = ROOT / "assets" / "characters" / "kestrel" / filename
     glb.write(path, [root], COPYRIGHT)
     return path
 
@@ -449,7 +455,9 @@ def manifest_entry(identifier: str, category: str, title: str, final_path: Path,
 def write_manifest(paths: list[Path]) -> None:
     entries = []
     specifications = [
-        ("chr_kestrel_pipeline", "character", "Kestrel pipeline-proof rigged operator", ROOT / "assets/characters/kestrel/kestrel_pipeline.glb", "Original segmented armor/fabric mesh, 22-joint skin, idle/walk skeletal clips and hand sockets"),
+        ("chr_kestrel_pipeline", "character", "Kestrel pipeline-proof rigged operator", ROOT / "assets/characters/kestrel/kestrel_pipeline.glb", "Original segmented armor/fabric mesh, 22-joint skin, 14 skeletal clips and hand sockets"),
+        ("chr_kestrel_alpha", "character", "Kestrel Alpha reconnaissance variant", ROOT / "assets/characters/kestrel/kestrel_alpha.glb", "Shared 22-joint rig; reconnaissance pack, antenna, shoulder markings and cyan equipment; 14 skeletal clips"),
+        ("chr_kestrel_beta", "character", "Kestrel Beta assault variant", ROOT / "assets/characters/kestrel/kestrel_beta.glb", "Shared 22-joint rig; heavy pack, helmet crest, shoulder/leg armor and amber equipment; 14 skeletal clips"),
         ("wpn_ar7_pipeline", "weapon", "AR-7 pipeline-proof rifle", ROOT / "assets/weapons/ar7/ar7_pipeline.glb", "Original modular rifle geometry and five named attachment markers"),
         ("env_foundry_crate_pipeline", "environment", "Foundry pipeline-proof cargo crate", ROOT / "assets/environments/shared/foundry_crate_pipeline.glb", "Original beveled modular cargo crate with steel, warning and Rift-accent materials"),
     ]
@@ -485,6 +493,7 @@ def write_manifest(paths: list[Path]) -> None:
         "external_assets": [],
         "assets": entries,
         "source_files": source_files,
+        "producer_sources": [{"path": relative, "sha256": sha256(ROOT / relative)} for relative in PRODUCER_RELS],
         "notes": "Pipeline-proof GLBs are original procedural integration assets, not final visual acceptance. No third-party art assets are included.",
     }
     path = ROOT / "assets" / "ASSET_MANIFEST.json"
@@ -495,9 +504,14 @@ def main() -> None:
     (ROOT / "art_source" / ".gdignore").parent.mkdir(parents=True, exist_ok=True)
     (ROOT / "art_source" / ".gdignore").write_text("", encoding="utf-8")
     character_textures = texture_set("kestrel", (145, 155, 160), (30, 190, 200))
+    alpha_textures = texture_set("kestrel_alpha", (110, 150, 155), (20, 220, 230))
+    beta_textures = texture_set("kestrel_beta", (150, 110, 100), (245, 130, 50))
     weapon_textures = texture_set("ar7", (130, 145, 150), (30, 180, 195))
     foundry_textures = texture_set("foundry", (125, 135, 140), (240, 165, 55))
-    paths = [build_character(character_textures), build_weapon(weapon_textures), build_crate(foundry_textures)]
+    paths = [build_character(character_textures, "pipeline"),
+             build_character(alpha_textures, "alpha"),
+             build_character(beta_textures, "beta"),
+             build_weapon(weapon_textures), build_crate(foundry_textures)]
     write_manifest(paths)
     for path in paths:
         print(f"GENERATED {path.relative_to(ROOT)} {path.stat().st_size} bytes sha256={sha256(path)}")

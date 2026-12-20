@@ -236,9 +236,9 @@ def check_glb(path: Path, entry: dict, report: Report) -> None:
                 report.error(f"{label}: skin joint node index invalid")
         animations = document.get("animations", [])
         names = {animation.get("name") for animation in animations}
-        for required in ("idle", "walk"):
+        for required in ("idle", "walk", "run", "sprint", "jump", "crouch", "slide", "aim", "fire", "reload", "equip", "hit", "death", "respawn"):
             if required not in names:
-                report.error(f"{label}: missing required pipeline clip {required}")
+                report.error(f"{label}: missing required character clip {required}")
         for animation in animations:
             if not animation.get("channels"):
                 report.error(f"{label}: animation {animation.get('name')} has no channels")
@@ -356,6 +356,19 @@ def check_manifest(report: Report) -> dict:
             report.error(f"source file lacks original-license provenance: {relative}")
         if source.get("export_included") is not False:
             report.error(f"raw source must be excluded from export: {relative}")
+    producer_paths = set()
+    for source in document.get("producer_sources", []):
+        relative = source.get("path", "")
+        target = ROOT / relative
+        producer_paths.add(relative)
+        if not relative.startswith("tools/asset_processing/") or not target.is_file():
+            report.error(f"invalid/missing registered producer source: {relative}")
+            continue
+        if hashlib.sha256(target.read_bytes()).hexdigest() != source.get("sha256"):
+            report.error(f"producer source SHA-256 mismatch: {relative}")
+    for required in ("geometry.py", "gltf_builder.py", "animation_library.py", "generate_original_assets.py"):
+        if "tools/asset_processing/" + required not in producer_paths:
+            report.error(f"producer source lacks provenance record: {required}")
     return document
 
 
