@@ -90,7 +90,7 @@ func _run() -> void:
 	camera.current = true
 	for index in range(10):
 		await process_frame
-	var captured := await _capture("asset-pipeline-render.png")
+	var captured := await _capture("asset-pipeline-render.png", true)
 	_check(captured, "both imported skinned variants, attached weapons and crate render a nonblank frame")
 	alpha.play_clip("walk", 0.0, true)
 	beta.play_clip("sprint", 0.0, true)
@@ -111,7 +111,7 @@ func _of_class(node: Node, type_name: String) -> Array[Node]:
 		result.append_array(_of_class(child, type_name))
 	return result
 
-func _capture(file_name: String) -> bool:
+func _capture(file_name: String, emit_preview: bool = false) -> bool:
 	await RenderingServer.frame_post_draw
 	var texture := root.get_texture()
 	if texture == null:
@@ -126,7 +126,35 @@ func _capture(file_name: String) -> bool:
 		for x in range(0, image.get_width(), 12):
 			colors[image.get_pixel(x, y).to_rgba32()] = true
 	print("ASSET_RENDER_EVIDENCE file=%s size=%dx%d sampled_colors=%d save_error=%s" % [file_name, image.get_width(), image.get_height(), colors.size(), error_string(error)])
+	if emit_preview and error == OK:
+		_emit_preview(image, file_name)
 	return error == OK and colors.size() >= 12
+
+func _emit_preview(image: Image, file_name: String) -> void:
+	## Azure artifact downloads are unavailable in the development sandbox.
+	## Emit a small review copy as data annotations; never publish it or add it to Git.
+	var preview := image.duplicate() as Image
+	preview.resize(480, 270, Image.INTERPOLATE_BILINEAR)
+	var jpeg := preview.save_jpg_to_buffer(0.50)
+	_check(not jpeg.is_empty(), "review preview JPEG encoding succeeds")
+	if jpeg.is_empty():
+		return
+	var preview_path := ProjectSettings.globalize_path("res://build/logs").path_join(file_name.get_basename() + "-preview.jpg")
+	var file := FileAccess.open(preview_path, FileAccess.WRITE)
+	_check(file != null, "review preview JPEG can be written")
+	if file != null:
+		file.store_buffer(jpeg)
+		file.close()
+	if OS.get_environment("GITHUB_ACTIONS") != "true":
+		return
+	var encoded := Marshalls.raw_to_base64(jpeg)
+	var chunk_size := 3000
+	var chunk_count := ceili(float(encoded.length()) / float(chunk_size))
+	var preview_id := "aim" if file_name == "asset-pipeline-render.png" else file_name.get_basename()
+	for index in range(chunk_count):
+		var data := encoded.substr(index * chunk_size, chunk_size)
+		print("::notice::RIFT-PREVIEW id=%s chunk=%d/%d encoding=jpeg-base64 data=%s" % [preview_id, index + 1, chunk_count, data])
+	print("::notice::ASSET_RENDER_PREVIEW id=%s bytes=%d chunks=%d width=480 height=270" % [preview_id, jpeg.size(), chunk_count])
 
 func _check(condition: bool, message: String) -> void:
 	if condition:
