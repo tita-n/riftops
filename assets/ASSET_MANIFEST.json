@@ -7,7 +7,7 @@
       "category": "character",
       "commercial_use": "owner-authorized for RIFT OPS",
       "final_path": "assets/characters/kestrel/kestrel_pipeline.glb",
-      "final_sha256": "fe2a1c6ebad140371a056c63a5ae27d12dfa4507348d44866e3b443bc0302f15",
+      "final_sha256": "96a0a6bbd7d40ccf52142070afa76876c02f04e60fd6dae528237645f5da0220",
       "id": "chr_kestrel_pipeline",
       "item_url": "",
       "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
@@ -29,7 +29,7 @@
       "category": "character",
       "commercial_use": "owner-authorized for RIFT OPS",
       "final_path": "assets/characters/kestrel/kestrel_alpha.glb",
-      "final_sha256": "3c84fe38fd0da9ac3d2dc04d70e08967f32e9df23e0af507f0d39beb4dae0753",
+      "final_sha256": "5467641851313a51d2075b900a10f8eb5f0747d3c41afa19f7c9af1ff5797b7b",
       "id": "chr_kestrel_alpha",
       "item_url": "",
       "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
@@ -51,7 +51,7 @@
       "category": "character",
       "commercial_use": "owner-authorized for RIFT OPS",
       "final_path": "assets/characters/kestrel/kestrel_beta.glb",
-      "final_sha256": "1059e9350bcc641f37acfe38477122f2d5febfe6c567df14736eb18e80635ef5",
+      "final_sha256": "50e3c0d8be355ea55dd8b0db4caa5a0bfbf125398ff48d9f9e3274ddf69001e8",
       "id": "chr_kestrel_beta",
       "item_url": "",
       "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
@@ -390,7 +390,7 @@
     },
     {
       "path": "tools/asset_processing/animation_library.py",
-      "sha256": "abfcb1b51e0620be9c2df7d518bcbe869139419b3c1896d3e39721d474fb4a5d"
+      "sha256": "9d1da9283c03796c046ea1ebf4df948d94b721f281a0945cfea255a881f0bdcc"
     },
     {
       "path": "tools/asset_processing/generate_original_assets.py",

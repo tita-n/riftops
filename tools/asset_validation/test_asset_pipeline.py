@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "asset_processing"))
 sys.path.insert(0, str(ROOT / "tools" / "asset_validation"))
 
+from animation_library import clip_specs  # noqa: E402
 from geometry import rounded_box  # noqa: E402
 from gltf_builder import GlbBuilder, MeshBuilder, read_glb  # noqa: E402
 from validate_assets import Report, accessor_values, png_dimensions  # noqa: E402
@@ -73,6 +74,22 @@ class AssetPipelineTests(unittest.TestCase):
         report = Report()
         self.assertIsNone(png_dimensions(b"not png", "bad", report))
         self.assertTrue(report.errors)
+
+    def test_every_clip_has_motion_and_loop_seams_are_closed(self) -> None:
+        looping = {"idle", "walk", "run", "sprint", "crouch", "aim"}
+        for name, times, pose_function in clip_specs():
+            with self.subTest(clip=name):
+                start = pose_function(times[0])
+                sampled = pose_function(times[-1] * 0.25)
+                self.assertNotEqual(start, sampled, f"{name} is static at the runtime smoke sample")
+                if name in looping:
+                    end = pose_function(times[-1])
+                    for pose_index in (0, 1):
+                        self.assertEqual(set(start[pose_index]), set(end[pose_index]))
+                        for joint in start[pose_index]:
+                            for axis in range(3):
+                                self.assertAlmostEqual(start[pose_index][joint][axis], end[pose_index][joint][axis], places=6,
+                                                       msg=f"{name} loop seam does not close for {joint}")
 
     def test_committed_character_has_real_skin_and_clips(self) -> None:
         expected_clips = {"idle", "walk", "run", "sprint", "jump", "crouch", "slide", "aim", "fire", "reload", "equip", "hit", "death", "respawn"}

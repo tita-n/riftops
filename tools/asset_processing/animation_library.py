@@ -157,10 +157,11 @@ def _reload(t: float) -> Pose:
 
 
 def _equip(t: float) -> Pose:
-    amount = math.sin(math.pi * min(1.0, t / 0.45))
-    rotations = _aim(0.0, 1.0 - amount)
-    rotations["chest"] = (0.07 + 0.18 * (1.0 - amount), 0.0, 0.0)
-    return rotations, {"pelvis": (0.0, -0.04 * (1.0 - amount), 0.0)}
+    progress = min(1.0, max(0.0, t / 0.45))
+    lowered = 1.0 - progress * progress * (3.0 - 2.0 * progress)
+    rotations = _aim(0.0, lowered)
+    rotations["chest"] = (0.07 + 0.18 * lowered, 0.0, 0.0)
+    return rotations, {"pelvis": (0.0, -0.04 * lowered, 0.0)}
 
 
 def _hit(t: float) -> Pose:
@@ -196,9 +197,9 @@ def clip_specs() -> list[tuple[str, list[float], PoseFunction]]:
         ("run", [0.0, 0.1875, 0.375, 0.5625, 0.75], _run),
         ("sprint", [0.0, 0.1625, 0.325, 0.4875, 0.65], _sprint),
         ("jump", [0.0, 0.12, 0.30, 0.50, 0.66, 0.80], _jump),
-        ("crouch", [0.0, 0.5, 1.0], _crouch),
+        ("crouch", [0.0, 0.25, 0.5, 0.75, 1.0], _crouch),
         ("slide", [0.0, 0.15, 0.38, 0.65], _slide),
-        ("aim", [0.0, 0.5, 1.0], _aim_idle),
+        ("aim", [0.0, 0.25, 0.5, 0.75, 1.0], _aim_idle),
         ("fire", [0.0, 0.06, 0.12, 0.18], _fire),
         ("reload", [0.0, 0.25, 0.55, 0.85, 1.10, 1.40], _reload),
         ("equip", [0.0, 0.15, 0.30, 0.45], _equip),
