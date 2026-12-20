@@ -152,6 +152,8 @@ jobs:
           godot --headless --path "$GITHUB_WORKSPACE" --export-debug Android \
             "$GITHUB_WORKSPACE/build/RiftOps-0.1.0-debug.apk" 2>&1 | tee build/logs/android-export.log
           test -s build/RiftOps-0.1.0-debug.apk
+          python3 tools/asset_validation/check_apk_assets.py build/RiftOps-0.1.0-debug.apk \
+            --json build/logs/apk-asset-validation.json | tee build/logs/apk-asset-validation.log
           if grep -E 'SCRIPT ERROR|Parse Error|Export:.*ERROR' build/logs/android-export.log; then
             echo 'Godot export log contains an error' >&2
             exit 1
