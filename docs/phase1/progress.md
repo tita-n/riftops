@@ -2,10 +2,12 @@
 
 ## Current milestone
 
-**MILESTONE:** P1.1 asset pipeline/architecture (P1.0 complete)
-**STATUS:** IN PROGRESS — original direct-glTF/PBR/provenance proof and offline validators implemented; Godot CI verification pending
+**MILESTONE:** P1.2 operator/animation (P1.0 and P1.1 proof gate complete)
+**STATUS:** IN PROGRESS — shared Kestrel rig, two variants, full animation states and actor presentation integration
 **BASELINE COMMIT:** `d1ba73a81f9fdd0048b2bd4908ed34b85f562af1`  
 **P1.0 AUDIT COMMIT:** `7a63bd1ff90389b1c273f333b0fc508c2e0d9dd4`
+**P1.1 PROOF COMMITS:** `ad986789708f50d17fe680ff3cf5af319c711270`, `9e3df45ff2dec60979fdc5dd443f0a202f775357`
+**P1.1 CI EVIDENCE:** runs `50689595815` and `50689988443`; see `milestone-p1.1.md`
 **BRANCH:** `arena/ef4f8f81-riftops` (fixed by the execution environment; no alternate branch created)  
 **PULL REQUEST:** not opened yet
 
@@ -33,13 +35,13 @@ The assignment began with a shallow local `HEAD=e59ee4b` and uncommitted files w
 - No performance claim without comparable measurements; no physical Android claim without physical devices.
 - The environment fixes the current branch. Use coherent commits and a PR from this branch rather than the directive's suggested alternate branch names.
 
-## Next bounded tasks — P1.1
+## Next bounded tasks — P1.2
 
-1. Run the new P1.1 commit through non-publishing CI; fix actual Godot 4.5.1 parse/import/skeleton/animation/material issues rather than assuming the binary validator is sufficient.
-2. Verify the imported proof set renders through Xvfb and is included in the ARM64 APK; inspect exact logs, counts, hashes and artifact evidence.
-3. Keep the existing 128 checks and real ENet suite green; record any failed/skipped check explicitly.
-4. After the pipeline proof passes, begin P1.2 with the shared Kestrel rig, two appearance variants and the full required animation state set. Pipeline-proof geometry remains labeled temporary until visual review.
-5. Verify any future FBX/OBJ route against the pinned editor before claiming support; incorrect skinning/animation must use a reproducible conversion route. No external asset is allowed without verified license provenance.
+1. Extend the original shared 22-joint Kestrel rig with two deterministic appearance variants and equivalent collision/attachment dimensions; register both GLBs and hashes.
+2. Add and validate the full presentation clip set (idle/locomotion/sprint/air/crouch/slide/aim/fire/reload/equip/death/respawn), then integrate an animation controller into `RiftPlayer` without giving it gameplay authority.
+3. Preserve the existing collision, camera, muzzle/RPC path and original solo/ENet tests; add imported-actor and variant regression checks plus rendered front/rear/side evidence.
+4. Review actual motion and attachment placement; do not claim convincing animation or final art solely from clip names or nonblank captures.
+5. Keep P1.1 validators/APK checks green and record exact CI results and any failed/skipped checks before committing P1.2.
 
 ## Later dependency order
 

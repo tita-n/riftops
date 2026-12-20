@@ -7,6 +7,7 @@
 - **IN PROGRESS:** work has begun but acceptance is incomplete.
 - **BLOCKED:** a genuine external dependency prevents this specific evidence gate; dependent implementation may continue.
 - **PASS:** exact requirement implemented and verified with cited evidence.
+- **PASS (PROOF):** the narrow P1.1 pipeline-proof gate passed; it does not imply final art, device or performance acceptance.
 
 No item below is marked PASS merely because a document or placeholder exists.
 
@@ -25,14 +26,14 @@ No item below is marked PASS merely because a document or placeholder exists.
 
 | ID | Requirement | Status | Acceptance evidence required |
 |---|---|---|---|
-| 1.1 | Reproducible original/licensed asset source→runtime pipeline; raw sources excluded from game export | IN PROGRESS | Stdlib generator is byte-reproducible locally; clean Godot import/export test pending |
-| 1.2 | Godot 4.5.1-compatible GLB/glTF and verified conversion route for any FBX/OBJ | IN PROGRESS | GLB binary/Khronos checks pass; pinned-editor import pending; no FBX/OBJ support claimed |
-| 1.3 | PBR texture/material standards, color spaces, normals, mipmaps and deliberate compression | IN PROGRESS | Embedded base/normal/ORM maps validate; Godot material/render/Android compression evidence pending |
-| 1.4 | Rig/skeleton/skin/animation and attachment validation | IN PROGRESS | Binary skin/clip/marker checks pass; actual Godot playback pending |
-| 1.5 | Audio import, buses and low-latency short effects/longer ambience route | IN PROGRESS | Original WAVs validate; Godot playback, buses and export inspection pending |
-| 1.6 | License/provenance register and attribution | IN PROGRESS | Original-asset register/hashes and notices exist; in-game credits and any future external records pending |
-| 1.7 | Offline automated asset tests integrated into CI | IN PROGRESS | Stdlib validator passes locally and is wired into CI; CI result pending |
-| 1.8 | Prove pipeline with static model + rigged animated humanoid + weapon + PBR material + sound in Godot and APK | IN PROGRESS | Proof files exist; Godot render/playback and APK inclusion pending |
+| 1.1 | Reproducible original/licensed asset source→runtime pipeline; raw sources excluded from game export | PASS (PROOF) | Byte-reproducible generator; CI runs 50689595815/50689988443 and explicit APK source-exclusion gate passed |
+| 1.2 | Godot 4.5.1-compatible GLB/glTF and verified conversion route for any FBX/OBJ | PASS (GLB PROOF) | Actual Godot 4.5.1 import passed; no FBX/OBJ route or support is claimed |
+| 1.3 | PBR texture/material standards, color spaces, normals, mipmaps and deliberate compression | IN PROGRESS | Embedded maps import/render; final color-space/mipmap/compression measurements remain |
+| 1.4 | Rig/skeleton/skin/animation and attachment validation | PASS (PROOF) | Godot run 50689595815: 22 bones, idle/walk, walk_pose_changed=true; markers/materials passed |
+| 1.5 | Audio import, buses and low-latency short effects/longer ambience route | IN PROGRESS | WAV import/playback passed; buses/ambience and device latency remain |
+| 1.6 | License/provenance register and attribution | IN PROGRESS | Original register/hashes/notices pass; in-game credits and future external records remain |
+| 1.7 | Offline automated asset tests integrated into CI | PASS (PROOF) | Six stdlib tests plus validator/Godot/APK gates passed in CI |
+| 1.8 | Prove pipeline with static model + rigged animated humanoid + weapon + PBR material + sound in Godot and APK | PASS (PROOF) | Godot render/playback and explicit APK content gate passed in run 50689988443 |
 | 1.9 | Incremental architecture with clear authority/presentation/session boundaries | IN PROGRESS | Target documented; implementation and regression evidence pending |
 
 ## P1.2 — Kestrel operator and animation
