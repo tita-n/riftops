@@ -36,14 +36,17 @@ run_checked() {
   fi
 }
 
+run_checked asset-pipeline-unit python3 -m unittest discover -s "$ROOT/tools/asset_validation" -p 'test_*.py' -v
+run_checked asset-validation python3 "$ROOT/tools/asset_validation/validate_assets.py"
 run_checked import timeout 60s "$GODOT_BIN" --headless --path "$ROOT" --editor --quit --verbose
+run_checked asset-smoke timeout 60s "$GODOT_BIN" --headless --path "$ROOT" --script res://tests/asset_smoke.gd
 run_checked unit timeout 90s "$GODOT_BIN" --headless --path "$ROOT" --script res://tests/run_tests.gd
 run_checked scene-smoke timeout 70s "$GODOT_BIN" --headless --fixed-fps 60 --path "$ROOT" --script res://tests/scene_smoke.gd
 run_checked menu-smoke timeout 30s "$GODOT_BIN" --headless --path "$ROOT" --quit-after 20
 run_checked lan-integration timeout 90s bash "$ROOT/tools/run_lan_tests.sh" "$GODOT_BIN"
 echo 'ALL_AUTOMATED_CHECKS_PASS'
 if [ "${GITHUB_ACTIONS:-false}" = 'true' ]; then
-  grep -hE '^(UNIT_RESULT|SCENE_SMOKE_EVIDENCE|SCENE_SMOKE_RESULT PASS|LAN_HOST_TEST_PASS|LAN_CLIENT_TEST_PASS|LAN_INTEGRATION_RESULT PASS)' \
-    build/logs/unit.log build/logs/scene-smoke.log build/logs/lan-host.log build/logs/lan-client.log build/logs/lan-integration.log | \
+  grep -hE '^(ASSET_VALIDATION_RESULT|ASSET_SMOKE_EVIDENCE|ASSET_SMOKE_RESULT PASS|UNIT_RESULT|SCENE_SMOKE_EVIDENCE|SCENE_SMOKE_RESULT PASS|LAN_HOST_TEST_PASS|LAN_CLIENT_TEST_PASS|LAN_INTEGRATION_RESULT PASS)' \
+    build/logs/asset-validation.log build/logs/asset-smoke.log build/logs/unit.log build/logs/scene-smoke.log build/logs/lan-host.log build/logs/lan-client.log build/logs/lan-integration.log | \
     while IFS= read -r line; do printf '::notice::%s\n' "$line"; done
 fi

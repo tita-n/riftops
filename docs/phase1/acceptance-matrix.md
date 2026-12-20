@@ -18,21 +18,21 @@ No item below is marked PASS merely because a document or placeholder exists.
 | 0.2 | Reproduce clean baseline through real test/build entry points | PASS | [Run 50688295719](https://github.com/tita-n/riftops/actions/runs/50688295719), success; 128/128, solo, ENet, render and Android checks |
 | 0.3 | Record exact existing functionality, data flow, gaps, tools and limitations | PASS | `baseline-audit.md`, `architecture.md`, `performance-budget.md` |
 | 0.4 | Establish durable progress and acceptance documents | PASS | This matrix and `progress.md`; update after every milestone |
-| 0.5 | Commit audit before structural refactoring | IN PROGRESS | Documentation is ready; commit/PR identifiers will be recorded in `progress.md` |
+| 0.5 | Commit audit before structural refactoring | PASS | P1.0 audit commit `7a63bd1ff90389b1c273f333b0fc508c2e0d9dd4` pushed before P1.1 implementation |
 | 0.6 | Directly review baseline rendered captures | BLOCKED | CI produced PNGs and pixel checks; sandbox asset download returns `EOF`, so no direct visual-review claim |
 
 ## P1.1 — asset pipeline and architecture
 
 | ID | Requirement | Status | Acceptance evidence required |
 |---|---|---|---|
-| 1.1 | Reproducible original/licensed asset source→runtime pipeline; raw sources excluded from game export | NOT STARTED | Scripts, commands, input/output hashes and clean-import test |
-| 1.2 | Godot 4.5.1-compatible GLB/glTF and verified conversion route for any FBX/OBJ | NOT STARTED | Actual pinned-editor import results; headless Blender GLB route where needed |
-| 1.3 | PBR texture/material standards, color spaces, normals, mipmaps and deliberate compression | NOT STARTED | Material inspection and rendered desktop/Android evidence |
-| 1.4 | Rig/skeleton/skin/animation and attachment validation | NOT STARTED | Validator output and actual Godot playback, not just file existence |
-| 1.5 | Audio import, buses and low-latency short effects/longer ambience route | NOT STARTED | Godot playback and export inspection |
-| 1.6 | License/provenance register and attribution | NOT STARTED | Machine-readable register, license texts/official sources, hashes and credits |
-| 1.7 | Offline automated asset tests integrated into CI | NOT STARTED | Machine-readable results; failures cannot be silently skipped |
-| 1.8 | Prove pipeline with static model + rigged animated humanoid + weapon + PBR material + sound in Godot and APK | NOT STARTED | Running-game captures and APK content check |
+| 1.1 | Reproducible original/licensed asset source→runtime pipeline; raw sources excluded from game export | IN PROGRESS | Stdlib generator is byte-reproducible locally; clean Godot import/export test pending |
+| 1.2 | Godot 4.5.1-compatible GLB/glTF and verified conversion route for any FBX/OBJ | IN PROGRESS | GLB binary/Khronos checks pass; pinned-editor import pending; no FBX/OBJ support claimed |
+| 1.3 | PBR texture/material standards, color spaces, normals, mipmaps and deliberate compression | IN PROGRESS | Embedded base/normal/ORM maps validate; Godot material/render/Android compression evidence pending |
+| 1.4 | Rig/skeleton/skin/animation and attachment validation | IN PROGRESS | Binary skin/clip/marker checks pass; actual Godot playback pending |
+| 1.5 | Audio import, buses and low-latency short effects/longer ambience route | IN PROGRESS | Original WAVs validate; Godot playback, buses and export inspection pending |
+| 1.6 | License/provenance register and attribution | IN PROGRESS | Original-asset register/hashes and notices exist; in-game credits and any future external records pending |
+| 1.7 | Offline automated asset tests integrated into CI | IN PROGRESS | Stdlib validator passes locally and is wired into CI; CI result pending |
+| 1.8 | Prove pipeline with static model + rigged animated humanoid + weapon + PBR material + sound in Godot and APK | IN PROGRESS | Proof files exist; Godot render/playback and APK inclusion pending |
 | 1.9 | Incremental architecture with clear authority/presentation/session boundaries | IN PROGRESS | Target documented; implementation and regression evidence pending |
 
 ## P1.2 — Kestrel operator and animation

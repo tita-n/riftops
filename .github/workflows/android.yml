@@ -186,6 +186,7 @@ jobs:
           cp build/logs/apk-sha256.log build/RiftOps-0.1.0-debug.apk.sha256
           cp build/logs/menu-render.png build/RiftOps-menu.png
           cp build/logs/solo-combat-render.png build/RiftOps-solo-combat.png
+          cp build/logs/asset-pipeline-render.png build/RiftOps-asset-pipeline.png
           sed 's/^/::notice::APK SHA-256: /' build/logs/apk-sha256.log
           grep -E '^(package:|sdkVersion:|targetSdkVersion:|launchable-activity:)' build/logs/apk-badging.log | \
             sed 's/^/::notice::APK /'
@@ -200,6 +201,7 @@ jobs:
             build/RiftOps-0.1.0-debug.apk.sha256
             build/RiftOps-menu.png
             build/RiftOps-solo-combat.png
+            build/RiftOps-asset-pipeline.png
             build/riftops-build-logs.tar.gz
             build/test-results.xml
           retention-days: 14

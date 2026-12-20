@@ -2,8 +2,8 @@
 
 ## Status
 
-**NOT STARTED — implementation begins after the P1.0 baseline commit.**  
-Current baseline has original stdlib-generated PNG/WAV files and runtime primitive meshes only. There are no imported models, skeletons, animation clips, PBR texture sets, FBX/OBJ conversions, asset validators or machine-readable license records yet.
+**IN PROGRESS — P1.1 pipeline-proof implementation is present; Godot import/render and final art acceptance are not yet passed.**
+The baseline had original stdlib-generated PNG/WAV files and runtime primitive meshes only. The current branch adds a stdlib direct-glTF producer, original skinned/animated GLB proof assets, embedded PBR texture sets, provenance records and offline validation. These proof assets are not yet integrated into gameplay and are not final art.
 
 ## Required repository layout
 
@@ -54,7 +54,7 @@ Create `THIRD_PARTY_ASSETS.md` and a machine-readable register during P1.1. Unkn
 - **Runtime interchange:** optimized GLB is preferred; glTF 2.0 with local dependencies is supported where appropriate.
 - **FBX:** source/conversion input only where Godot 4.5.1 import is verified. Incorrect skinning/animation must go through reproducible headless Blender → GLB conversion; successful file import alone is not acceptance.
 - **OBJ:** static props only after importer verification or Blender conversion; never skeletal characters.
-- **Blender:** original editable masters and headless cleanup/conversion when available. P1.0 found no local Blender/`bpy`; the next step is to probe the permitted PyPI route or document another compatible offline processor. Blender is not a runtime dependency.
+- **Blender:** optional original editable masters and headless cleanup/conversion when available. The permitted PyPI `bpy==4.5.1` wheel was probed, but this minimal sandbox lacks `libXrender`, `libXfixes`, `libXi`, `libxkbcommon`, `libSM`, `libICE` and `libGL`; it is not claimed as a working local tool. The committed P1.1 proof therefore uses the reproducible stdlib direct-glTF producer instead. Blender is not a runtime dependency.
 - **Textures:** base color in sRGB; normal/roughness/metallic/AO as non-color data; packed ORM where supported; verified Godot normal orientation, mipmaps and deliberate ETC2/ASTC choices. Measure APK and texture-memory impact before enabling compression broadly.
 - **Audio:** low-latency short WAV effects; compressed Ogg for long ambience/music when an offline encoder is available. No runtime download or external audio service.
 

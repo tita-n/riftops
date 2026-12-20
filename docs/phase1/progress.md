@@ -2,9 +2,10 @@
 
 ## Current milestone
 
-**MILESTONE:** P1.0 repository audit and reproducible baseline  
-**STATUS:** COMPLETE — audit written; baseline commit report ready for commit  
+**MILESTONE:** P1.1 asset pipeline/architecture (P1.0 complete)
+**STATUS:** IN PROGRESS — original direct-glTF/PBR/provenance proof and offline validators implemented; Godot CI verification pending
 **BASELINE COMMIT:** `d1ba73a81f9fdd0048b2bd4908ed34b85f562af1`  
+**P1.0 AUDIT COMMIT:** `7a63bd1ff90389b1c273f333b0fc508c2e0d9dd4`
 **BRANCH:** `arena/ef4f8f81-riftops` (fixed by the execution environment; no alternate branch created)  
 **PULL REQUEST:** not opened yet
 
@@ -34,12 +35,11 @@ The assignment began with a shallow local `HEAD=e59ee4b` and uncommitted files w
 
 ## Next bounded tasks — P1.1
 
-1. Probe a permitted offline Blender route (PyPI `bpy` or another reproducible processor); record exact availability. If unavailable, use a documented compatible GLB producer rather than claiming Blender execution.
-2. Verify Godot 4.5.1 GLB/glTF/FBX/OBJ importer behavior against pinned source/editor; define source→runtime conversion and `.gdignore`/export exclusions.
-3. Add `art_source/` conventions, runtime asset directories, original-asset provenance register and `THIRD_PARTY_ASSETS.md` (initially no external assets unless properly cleared).
-4. Implement offline asset validation with machine-readable output and CI integration.
-5. Create/import representative original assets: textured static environment model, rigged humanoid with a real skeletal clip, weapon with attachments, PBR material set and sound. Render in Godot and verify Android inclusion.
-6. Keep the existing 128 checks and real ENet suite green; document any temporary integration asset as temporary.
+1. Run the new P1.1 commit through non-publishing CI; fix actual Godot 4.5.1 parse/import/skeleton/animation/material issues rather than assuming the binary validator is sufficient.
+2. Verify the imported proof set renders through Xvfb and is included in the ARM64 APK; inspect exact logs, counts, hashes and artifact evidence.
+3. Keep the existing 128 checks and real ENet suite green; record any failed/skipped check explicitly.
+4. After the pipeline proof passes, begin P1.2 with the shared Kestrel rig, two appearance variants and the full required animation state set. Pipeline-proof geometry remains labeled temporary until visual review.
+5. Verify any future FBX/OBJ route against the pinned editor before claiming support; incorrect skinning/animation must use a reproducible conversion route. No external asset is allowed without verified license provenance.
 
 ## Later dependency order
 
@@ -49,6 +49,6 @@ P1.2 shared Kestrel rig/two variants/animation → P1.3 motor/camera/touch → P
 
 - Physical Android devices and approved performance test hardware.
 - Direct visual review of remote captures in this sandbox due asset-download `EOF`; CI capture itself works.
-- Local Godot/Android/Blender dependencies are absent; CI is available for Godot/Android and a permitted original-asset processing route is being investigated.
+- Local Godot/Android dependencies are absent; CI is available for Godot/Android. The Blender wheel is installed only in ignored `.venv` but cannot load without system X11/OpenGL libraries; the committed stdlib direct-glTF route works locally and needs no Blender.
 
 No blocker prevents beginning P1.1 original asset-pipeline work.
