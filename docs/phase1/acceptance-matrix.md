@@ -1,0 +1,132 @@
+# Phase 1 acceptance matrix
+
+## Status legend
+
+- **BASELINE PASS:** existing Phase 0 behavior passed fresh baseline run #20; this does not imply Phase 1 completion.
+- **NOT STARTED:** no implementation/evidence yet.
+- **IN PROGRESS:** work has begun but acceptance is incomplete.
+- **BLOCKED:** a genuine external dependency prevents this specific evidence gate; dependent implementation may continue.
+- **PASS:** exact requirement implemented and verified with cited evidence.
+
+No item below is marked PASS merely because a document or placeholder exists.
+
+## P1.0 — audit and baseline
+
+| ID | Requirement | Status | Evidence / remaining work |
+|---|---|---|---|
+| 0.1 | Audit actual repository, branches, release identity, architecture and ownership | PASS | `baseline-audit.md`; remote/local/tag commit and release asset metadata verified |
+| 0.2 | Reproduce clean baseline through real test/build entry points | PASS | [Run 50688295719](https://github.com/tita-n/riftops/actions/runs/50688295719), success; 128/128, solo, ENet, render and Android checks |
+| 0.3 | Record exact existing functionality, data flow, gaps, tools and limitations | PASS | `baseline-audit.md`, `architecture.md`, `performance-budget.md` |
+| 0.4 | Establish durable progress and acceptance documents | PASS | This matrix and `progress.md`; update after every milestone |
+| 0.5 | Commit audit before structural refactoring | IN PROGRESS | Documentation is ready; commit/PR identifiers will be recorded in `progress.md` |
+| 0.6 | Directly review baseline rendered captures | BLOCKED | CI produced PNGs and pixel checks; sandbox asset download returns `EOF`, so no direct visual-review claim |
+
+## P1.1 — asset pipeline and architecture
+
+| ID | Requirement | Status | Acceptance evidence required |
+|---|---|---|---|
+| 1.1 | Reproducible original/licensed asset source→runtime pipeline; raw sources excluded from game export | NOT STARTED | Scripts, commands, input/output hashes and clean-import test |
+| 1.2 | Godot 4.5.1-compatible GLB/glTF and verified conversion route for any FBX/OBJ | NOT STARTED | Actual pinned-editor import results; headless Blender GLB route where needed |
+| 1.3 | PBR texture/material standards, color spaces, normals, mipmaps and deliberate compression | NOT STARTED | Material inspection and rendered desktop/Android evidence |
+| 1.4 | Rig/skeleton/skin/animation and attachment validation | NOT STARTED | Validator output and actual Godot playback, not just file existence |
+| 1.5 | Audio import, buses and low-latency short effects/longer ambience route | NOT STARTED | Godot playback and export inspection |
+| 1.6 | License/provenance register and attribution | NOT STARTED | Machine-readable register, license texts/official sources, hashes and credits |
+| 1.7 | Offline automated asset tests integrated into CI | NOT STARTED | Machine-readable results; failures cannot be silently skipped |
+| 1.8 | Prove pipeline with static model + rigged animated humanoid + weapon + PBR material + sound in Godot and APK | NOT STARTED | Running-game captures and APK content check |
+| 1.9 | Incremental architecture with clear authority/presentation/session boundaries | IN PROGRESS | Target documented; implementation and regression evidence pending |
+
+## P1.2 — Kestrel operator and animation
+
+| ID | Requirement | Status | Acceptance evidence required |
+|---|---|---|---|
+| 2.1 | Production-quality original/licensed rigged Kestrel operator, not primitives/mannequin | NOT STARTED | Running Godot front/rear/side captures and asset inspection |
+| 2.2 | Two visually distinct appearance variants sharing compatible rig/collision | NOT STARTED | In-game comparison, gear/pattern/insignia distinction and equivalence tests |
+| 2.3 | Convincing idle, locomotion, sprint, jump/air, crouch, slide and aim poses | NOT STARTED | Gameplay recording plus pose/transition inspection |
+| 2.4 | Fire, reload, equip/switch, hit/death and respawn presentation | NOT STARTED | Gameplay recording and event-driven state tests |
+| 2.5 | Smooth transitions/blending and correct feet/hands/weapon attachments | NOT STARTED | Motion evidence at normal speed and slow inspection; no foot/hand sliding claim without review |
+| 2.6 | Animation remains presentation-only and performs acceptably on target tiers | NOT STARTED | Authority tests and measured update/render cost |
+
+## P1.3 — movement, camera and touch
+
+| ID | Requirement | Status | Acceptance evidence required |
+|---|---|---|---|
+| 3.1 | Normal movement target 4.5 m/s | NOT STARTED | Deterministic motor test and gameplay measurement |
+| 3.2 | Sprint target 6.8 m/s | NOT STARTED | Same |
+| 3.3 | Aiming target 3.0 m/s | NOT STARTED | Same |
+| 3.4 | Crouch target 2.3 m/s with appropriate collision/pose | NOT STARTED | Same plus ceiling/collision tests |
+| 3.5 | Slide initial speed approximately 8.0 m/s, duration 0.65 s, cooldown 1.25 s | NOT STARTED | Timing/velocity/collision tests and gameplay recording |
+| 3.6 | Jump height approximately 1.1 m with responsive air control/landing | NOT STARTED | Measured trajectory and collision tests |
+| 3.7 | Improved third-person camera: collision, shoulder/aim behavior, sensitivity and restrained shake | NOT STARTED | Desktop/touch recordings and obstruction tests |
+| 3.8 | Independent multitouch move/look plus sprint/jump/crouch/slide/aim/fire/reload/switch | NOT STARTED | Simultaneous synthetic touch tests and physical-device ergonomics |
+| 3.9 | Touch cancellation, focus loss, pause and connection loss clear stuck input | NOT STARTED | Automated regression tests |
+| 3.10 | Host/client movement remains responsive and convergent | NOT STARTED | Independent-process movement/correction tests; physical hotspot evidence remains separate |
+
+Balance targets are initial values; any deliberate tuning must be documented with test results.
+
+## P1.4 — weapons, combat, audio and effects
+
+| ID | Requirement | Status | Acceptance evidence required |
+|---|---|---|---|
+| 4.1 | AR-7: 27 damage, 650 RPM, 30-round magazine, 2.1 s reload | NOT STARTED | Definition review plus measured rate/damage/ammo/reload tests |
+| 4.2 | VX-9: 21 damage, 850 RPM, 32-round magazine, 1.8 s reload | NOT STARTED | Same |
+| 4.3 | P-11: 29 damage, 400 RPM, 15-round magazine, 1.4 s reload | NOT STARTED | Same plus distinct semi-automatic/input-edge behavior if applicable |
+| 4.4 | Three mechanically and visually distinct weapons with independent runtime state | NOT STARTED | Models, fire modes, handling, switching and per-player ammo/reload tests |
+| 4.5 | Modular weapon definition/runtime/controller architecture | NOT STARTED | One family proven first; shared Resources contain no mutable ammo/cooldown |
+| 4.6 | Responsive fire, reload, equip/switch and recoil/spread behavior | NOT STARTED | Input/rate/transition tests and motion capture |
+| 4.7 | Authoritative two-stage aim evaluation: camera target then actual muzzle path/cover | NOT STARTED | Crosshair/cover/muzzle obstruction tests on host and client |
+| 4.8 | Authoritative damage, eliminations, scoring, respawn and rematch | BASELINE PASS / EXTENSION NOT STARTED | Existing flow passed #20; new weapons/states need equivalent and expanded tests |
+| 4.9 | Hit markers, directional damage, tracers, impacts, muzzle flash, shells/casings where appropriate, elimination/respawn feedback | NOT STARTED | Running-game audiovisual evidence and event validation |
+| 4.10 | Distinct weapon/handling/impact/UI/ambience audio with buses and bounded mixing | NOT STARTED | Offline playback evidence and bus/level settings tests |
+| 4.11 | Bounded/pooled effects; no unbounded per-shot allocation or reliable cosmetic flood | NOT STARTED | Five-match growth and high-rate event/traffic measurements |
+
+## P1.5 — Rift Foundry
+
+| ID | Requirement | Status | Acceptance evidence required |
+|---|---|---|---|
+| 5.1 | One authored industrial Rift-energy arena with central landmark/reactor | NOT STARTED | Running-game route/landmark captures |
+| 5.2 | Two spawn zones and at least three meaningful routes including flank and elevation | NOT STARTED | Top-down/route documentation plus playable traversal recording |
+| 5.3 | Modular environment kit, props, cover, catwalks, pipes, markings and coherent materials | NOT STARTED | Asset register and in-game captures; no primitive-scatter substitute |
+| 5.4 | Collision, navigation, spawn safety and combat readability | NOT STARTED | Traversal/spawn/line-of-sight tests and solo/LAN play evidence |
+| 5.5 | Low/medium quality preserve geometry, collision and gameplay | NOT STARTED | Comparable captures and metric reports |
+
+## P1.6 — interface and player journey
+
+| ID | Requirement | Status | Acceptance evidence required |
+|---|---|---|---|
+| 6.1 | Cohesive native theme, typography, icons, responsive landscape layouts and safe areas | NOT STARTED | 16:9/18:9/20:9 captures and layout tests |
+| 6.2 | Polished main menu, solo/host/join lobby, loadout/appearance selection and credits | NOT STARTED | Complete journey recording and interaction tests |
+| 6.3 | HUD: health, current/reserve ammunition, weapon, score/time/phase, hit/damage/kill/respawn feedback | NOT STARTED | Solo and multiplayer captures plus state tests |
+| 6.4 | Settings: graphics, audio, sensitivity/inversion, controls and persistence | NOT STARTED | Round-trip/corrupt-save tests and actual rendered/audio effect |
+| 6.5 | Pause, results, rematch, leave/reconnect error journeys | BASELINE PARTIAL / EXTENSION NOT STARTED | Existing pause/results/rematch/leave passed baseline; full polished journey and lifecycle tests pending |
+| 6.6 | Useful solo training with understandable bot behavior and practice feedback | BASELINE PARTIAL / EXTENSION NOT STARTED | Existing offline bot passed; training options/goals/feedback and usability evidence pending |
+| 6.7 | Required attribution and license notices accessible in-game | NOT STARTED | Credits journey and register cross-check |
+
+## P1.7 — networking, Android and performance
+
+| ID | Requirement | Status | Acceptance evidence required |
+|---|---|---|---|
+| 7.1 | Preserve completely offline solo/host/join and existing ENet listen-server foundation | BASELINE PASS | Run #20; no cloud/account/runtime downloads introduced |
+| 7.2 | Validate movement, combat, score, death/respawn, match completion and rematch convergence | PARTIAL BASELINE / EXTENSION NOT STARTED | #20 covers combat/death/score; full lifecycle/convergence tests pending |
+| 7.3 | Validate join, departure, host loss, restart and five consecutive matches | NOT STARTED | Independent-process tests with explicit results |
+| 7.4 | Validate malformed/stale input, protocol compatibility and authority boundaries | PARTIAL BASELINE / EXTENSION NOT STARTED | Existing unit validation; new weapon/stance/shot fields and attacks pending |
+| 7.5 | Development diagnostics for FPS/frame time/render/resources/network/memory | NOT STARTED | Repeatable local report with build/scene/preset metadata |
+| 7.6 | Functional low/medium graphics presets and frame cap | NOT STARTED | Actual behavior and comparable measurements |
+| 7.7 | Meet agreed frame-time, memory, traffic and APK budgets | BLOCKED FOR FINAL DEVICE PASS | No approved physical Android performance device; desktop/CI measurements still required |
+| 7.8 | Installable ARM64 APK with verified package/signature/permissions | BASELINE PASS / PHASE 1 NOT STARTED | Phase 0 export passed; integrated Phase 1 candidate must be rebuilt and checked |
+| 7.9 | Physical offline launch, touch and two-phone hotspot validation | BLOCKED | Requires real devices; loopback is not a substitute |
+| 7.10 | Sustained Android GPU, PSS, thermal and five-match stability evidence | BLOCKED | Requires real devices and instrumentation |
+
+## P1.8 — integrated release candidate
+
+| ID | Requirement | Status | Acceptance evidence required |
+|---|---|---|---|
+| 8.1 | Integrated vertical slice with all dependent milestones complete | NOT STARTED | Clean full-suite run on exact RC commit |
+| 8.2 | Automated regression and asset tests, with no hidden failures/skips | NOT STARTED | Exact counts/logs/artifact links |
+| 8.3 | Genuine visual and motion evidence for operator, weapons, arena, UI, combat and multiplayer | NOT STARTED | Running-game image/video set; source/concept images do not substitute |
+| 8.4 | Exact APK bytes/SHA-256, package/API/ABI and offline installation evidence | NOT STARTED | Distinct Phase 1 candidate artifact and device report |
+| 8.5 | Known limitations, provenance, balance changes and milestone reports complete | IN PROGRESS | Initial documents exist; final accurate updates pending |
+| 8.6 | Publish a distinct `riftops-phase1-rc1` draft/RC without touching Phase 0 | NOT STARTED | Requires integrated acceptance and appropriate release authorization; no `--clobber` path for Phase 0 |
+
+## Final release rule
+
+The presence of an APK, green headless tests, generated source assets or nonblank screenshots is not sufficient for final acceptance. Physical-device, visual/motion, performance and licensing gates must be reported separately. Any unexecuted gate remains explicit in the RC notes.
