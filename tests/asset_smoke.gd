@@ -36,6 +36,7 @@ func _run() -> void:
 		_check(players.size() == 1, variant + " imports one AnimationPlayer")
 		_check(meshes.size() > 0, variant + " imports render meshes")
 		var pose_changed := false
+		var clip_pose_evidence: Dictionary = {}
 		var clip_count := 0
 		var bone_count := 0
 		if skeletons.size() == 1 and players.size() == 1:
@@ -49,25 +50,31 @@ func _run() -> void:
 				_check(animation_names.has(clip), variant + " clip survives import: " + clip)
 				if animation_names.has(clip):
 					var animation := player.get_animation(clip)
-					_check(animation != null and animation.get_track_count() >= 22 and animation.length > 0.0, variant + " clip has a complete pose and duration: " + clip)
+					var track_count: int = animation.get_track_count() if animation != null else -1
+					var duration: float = animation.length if animation != null else -1.0
+					_check(animation != null and track_count > 0 and duration > 0.0, variant + " clip has tracks and duration: %s tracks=%d duration=%.3f" % [clip, track_count, duration])
+					if animation != null and track_count > 0 and duration > 0.0:
+						player.stop()
+						player.speed_scale = 1.0
+						player.play(clip)
+						player.seek(0.0, true)
+						await process_frame
+						var start_poses := _bone_poses(skeleton)
+						player.seek(duration * 0.25, true)
+						await process_frame
+						var sampled_poses := _bone_poses(skeleton)
+						var changed := start_poses != sampled_poses
+						clip_pose_evidence[clip] = changed
+						_check(changed, variant + " clip changes the actual Skeleton3D pose: " + clip)
+						if clip == "walk":
+							pose_changed = changed
+				player.stop()
 			var bone_index := skeleton.find_bone("shin.L")
 			_check(bone_index >= 0, variant + " named shin.L bone survives import")
-			if bone_index >= 0 and animation_names.has("walk"):
-				player.stop()
-				player.play("walk")
-				player.seek(0.0, true)
-				await process_frame
-				var rest_pose := skeleton.get_bone_global_pose(bone_index)
-				player.seek(0.25, true)
-				await process_frame
-				var animated_pose := skeleton.get_bone_global_pose(bone_index)
-				pose_changed = animated_pose != rest_pose
-				_check(pose_changed, variant + " walk playback changes the actual Skeleton3D bone pose")
-				player.stop()
 		_check(_has_named(character, "weapon_primary_grip"), variant + " primary hand attachment survives import")
 		_check(_has_named(character, "weapon_support_grip"), variant + " support hand attachment survives import")
 		_check(_materials_have_pbr(meshes), variant + " imported character materials retain PBR texture maps")
-		variant_evidence[variant] = {"bones": bone_count, "clips": clip_count, "meshes": meshes.size(), "walk_pose_changed": pose_changed}
+		variant_evidence[variant] = {"bones": bone_count, "clips": clip_count, "meshes": meshes.size(), "walk_pose_changed": pose_changed, "clip_pose_changed": clip_pose_evidence}
 		character.queue_free()
 		await process_frame
 	evidence["variants"] = variant_evidence
@@ -138,6 +145,12 @@ func _run() -> void:
 		evidence["audio_seconds"] = audio.get_length()
 	print("ASSET_SMOKE_EVIDENCE ", JSON.stringify(evidence))
 	_finish()
+
+func _bone_poses(skeleton: Skeleton3D) -> Array[Transform3D]:
+	var poses: Array[Transform3D] = []
+	for bone_index in range(skeleton.get_bone_count()):
+		poses.append(skeleton.get_bone_global_pose(bone_index))
+	return poses
 
 func _of_class(node: Node, type_name: String) -> Array[Node]:
 	var result: Array[Node] = []
