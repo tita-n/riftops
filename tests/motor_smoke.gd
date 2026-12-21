@@ -83,9 +83,10 @@ func _measure_speed(flags: int, target: float, expected_clip: String) -> void:
 	displacement.y = 0.0
 	var measured := displacement.length() / (30.0 * DT)
 	var instantaneous := Vector2(node.velocity.x, node.velocity.z).length()
-	_check(absf(measured - target) < 0.20, "%s measured displacement speed %.3f target %.3f" % [expected_clip, measured, target])
-	_check(absf(instantaneous - target) < 0.05, "%s instantaneous speed %.3f" % [expected_clip, instantaneous])
-	_check(node.operator_presentation.base_clip == expected_clip, "%s drives imported animation (got %s)" % [expected_clip, node.operator_presentation.base_clip])
+	var context := _context(node)
+	_check(absf(measured - target) < 0.20, "%s measured displacement speed %.3f target %.3f %s" % [expected_clip, measured, target, context])
+	_check(absf(instantaneous - target) < 0.05, "%s instantaneous speed %.3f %s" % [expected_clip, instantaneous, context])
+	_check(node.operator_presentation.base_clip == expected_clip, "%s drives imported animation (got %s) %s" % [expected_clip, node.operator_presentation.base_clip, context])
 	print("MOTOR_SPEED clip=%s measured=%.4f instantaneous=%.4f target=%.4f" % [expected_clip, measured, instantaneous, target])
 
 func _measure_jump() -> void:
@@ -128,7 +129,7 @@ func _measure_slide() -> void:
 	game.set_automation_input(packet)
 	var initial_speed := Vector2(node.velocity.x, node.velocity.z).length()
 	_check(node.motor.sliding, "real slide enters sliding state")
-	_check(initial_speed > 7.4 and initial_speed <= 8.05, "real slide initial speed %.4f m/s" % initial_speed)
+	_check(initial_speed > 7.4 and initial_speed <= 8.05, "real slide initial speed %.4f m/s %s" % [initial_speed, _context(node)])
 	var capsule := node.collision.shape as CapsuleShape3D
 	_check(node.motor.crouching and is_equal_approx(capsule.height, RiftPlayer.CROUCH_HEIGHT), "real slide shortens collision capsule")
 	var frames := 0
@@ -174,6 +175,13 @@ func _measure_ceiling() -> void:
 		await physics_frame
 	_check(not node.motor.crouching and node.can_stand(), "removing ceiling permits standing")
 	_check(is_equal_approx(capsule.height, RiftPlayer.STAND_HEIGHT), "standing restores full capsule")
+
+func _context(node: RiftPlayer) -> String:
+	var state: PlayerState = game.rules.players[1]
+	return "pos=%s state_pos=%s vel=%s phase=%d alive=%s/%s menu=%s move=%s flags=%d/%d floor=%s disabled=%s" % [
+		str(node.global_position), str(state.position), str(node.velocity), game.rules.phase,
+		str(state.alive), str(node._alive), str(game.hud.is_menu_open()), str(game.local_move),
+		game.local_action_flags, node.motor_flags, str(node.is_on_floor()), str(node.collision.disabled)]
 
 func _check(condition: bool, message: String) -> void:
 	if condition:
