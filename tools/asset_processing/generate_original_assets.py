@@ -30,12 +30,14 @@ from geometry import (Mat4, Vec3, basis_from_y, euler, identity, local_trs, mat_
                       inverse_rigid)
 from gltf_builder import GlbBuilder, MeshBuilder
 from animation_library import add_animation_clips
+from rig import JOINT_SPECS, global_joint_matrices
 
 GENERATOR_REL = "tools/asset_processing/generate_original_assets.py"
 PRODUCER_RELS = [
     "tools/asset_processing/geometry.py",
     "tools/asset_processing/gltf_builder.py",
     "tools/asset_processing/animation_library.py",
+    "tools/asset_processing/rig.py",
     GENERATOR_REL,
 ]
 GENERATION_DATE = "2026-12-19"
@@ -179,40 +181,6 @@ def torso_weights(p: Vec3) -> list[tuple[str, float]]:
         blend = (y - 1.00) / 0.25
         return [("spine", 1.0 - blend), ("chest", blend)]
     return [("chest", 1.0)]
-
-
-JOINT_SPECS: list[tuple[str, str | None, Vec3]] = [
-    ("root", None, (0.0, 0.0, 0.0)),
-    ("pelvis", "root", (0.0, 0.90, 0.0)),
-    ("spine", "pelvis", (0.0, 0.15, 0.0)),
-    ("chest", "spine", (0.0, 0.20, 0.0)),
-    ("neck", "chest", (0.0, 0.23, 0.0)),
-    ("head", "neck", (0.0, 0.10, 0.0)),
-    ("clavicle.L", "chest", (0.18, 0.15, 0.0)),
-    ("upper_arm.L", "clavicle.L", (0.08, 0.0, 0.0)),
-    ("forearm.L", "upper_arm.L", (0.0, -0.28, 0.0)),
-    ("hand.L", "forearm.L", (0.0, -0.24, 0.0)),
-    ("clavicle.R", "chest", (-0.18, 0.15, 0.0)),
-    ("upper_arm.R", "clavicle.R", (-0.08, 0.0, 0.0)),
-    ("forearm.R", "upper_arm.R", (0.0, -0.28, 0.0)),
-    ("hand.R", "forearm.R", (0.0, -0.24, 0.0)),
-    ("thigh.L", "pelvis", (0.13, -0.06, 0.0)),
-    ("shin.L", "thigh.L", (0.0, -0.41, 0.0)),
-    ("foot.L", "shin.L", (0.0, -0.35, 0.0)),
-    ("toe.L", "foot.L", (0.0, -0.02, -0.16)),
-    ("thigh.R", "pelvis", (-0.13, -0.06, 0.0)),
-    ("shin.R", "thigh.R", (0.0, -0.41, 0.0)),
-    ("foot.R", "shin.R", (0.0, -0.35, 0.0)),
-    ("toe.R", "foot.R", (0.0, -0.02, -0.16)),
-]
-
-
-def global_joint_matrices() -> dict[str, Mat4]:
-    result: dict[str, Mat4] = {}
-    for name, parent, offset in JOINT_SPECS:
-        local = translation(offset)
-        result[name] = local if parent is None else mat_mul(result[parent], local)
-    return result
 
 
 def build_character(textures: dict[str, bytes], variant: str = "pipeline") -> Path:

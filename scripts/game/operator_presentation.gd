@@ -24,6 +24,7 @@ var base_clip: String = "idle"
 var one_shot_remaining: float = 0.0
 var _alive: bool = true
 var _flash_remaining: float = 0.0
+var _weapon_hidden_for_transition: bool = false
 var _built: bool = false
 
 func configure(value: String) -> void:
@@ -77,11 +78,12 @@ func attach_weapon() -> void:
 	if weapon_root == null:
 		return
 	grip.add_child(weapon_root)
-	# AR-7's grip marker is (0,-0.20,0.16) in weapon space. Offset the root
-	# so that marker, rather than the receiver center, sits in the hand.
-	weapon_root.position = Vector3(0.0, 0.20, 0.16)
-	weapon_root.rotation.y = PI
-	weapon_root.scale = Vector3.ONE * 0.82
+	# AR-7's barrel/muzzle are authored along -Z, matching RiftPlayer forward.
+	# Cancel the scaled primary-grip marker (0,-0.20,0.16) at the hand socket.
+	weapon_root.scale = Vector3.ONE * 0.55
+	weapon_root.rotation = Vector3.ZERO
+	weapon_root.position = Vector3(0.0, 0.20, -0.16) * 0.55
+	weapon_root.visible = not _weapon_hidden_for_transition
 	muzzle_marker = _find_named(weapon_root, "weapon_muzzle") as Node3D
 	if muzzle_marker != null:
 		muzzle_light = OmniLight3D.new()
@@ -94,6 +96,9 @@ func attach_weapon() -> void:
 
 func attachment(wanted: String) -> Node3D:
 	return _find_named(model, wanted) as Node3D if model != null else null
+
+func weapon_attachment(wanted: String) -> Node3D:
+	return _find_named(weapon_root, wanted) as Node3D if is_instance_valid(weapon_root) else null
 
 func _find_named(node: Node, wanted: String) -> Node:
 	if node == null:
@@ -178,13 +183,22 @@ func set_alive(value: bool) -> void:
 		return
 	_alive = value
 	if not value:
+		_weapon_hidden_for_transition = true
+		if is_instance_valid(weapon_root):
+			weapon_root.visible = false
 		base_clip = "death"
 		one_shot_remaining = 0.8 if not has_clip("death") else animation_player.get_animation("death").length
 		play_clip("death", 0.08, true)
 	else:
 		base_clip = "idle"
 		one_shot_remaining = 0.0
-		play_one_shot("respawn", 0.08)
+		if has_clip("respawn"):
+			play_one_shot("respawn", 0.08)
+		else:
+			_weapon_hidden_for_transition = false
+			if is_instance_valid(weapon_root):
+				weapon_root.visible = true
+			play_clip("idle", 0.08, true)
 
 func get_muzzle_position(fallback: Vector3) -> Vector3:
 	return muzzle_marker.global_position if is_instance_valid(muzzle_marker) else fallback
@@ -201,3 +215,7 @@ func _process(delta: float) -> void:
 					animation_player.speed_scale = 0.0
 			else:
 				play_clip(base_clip, 0.14, true)
+				if _weapon_hidden_for_transition:
+					_weapon_hidden_for_transition = false
+					if is_instance_valid(weapon_root):
+						weapon_root.visible = true

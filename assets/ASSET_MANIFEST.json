@@ -7,7 +7,7 @@
       "category": "character",
       "commercial_use": "owner-authorized for RIFT OPS",
       "final_path": "assets/characters/kestrel/kestrel_pipeline.glb",
-      "final_sha256": "96a0a6bbd7d40ccf52142070afa76876c02f04e60fd6dae528237645f5da0220",
+      "final_sha256": "118f955057b29f609c991ce0f1dc3b6083f610ef72a8c1a4d3405a592d36645e",
       "id": "chr_kestrel_pipeline",
       "item_url": "",
       "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
@@ -18,7 +18,7 @@
       "redistribution_permission": "owner-authorized within RIFT OPS",
       "runtime_resource": "res://assets/characters/kestrel/kestrel_pipeline.glb",
       "source": "original",
-      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
+      "source_sha256": "f1b00d8b368c4944e76ce14ca2a3fa600dd08510e04668e9f8d42e5e9d84082f",
       "title": "Kestrel pipeline-proof rigged operator",
       "verification_status": "binary generation complete; Godot import/render verification pending"
     },
@@ -29,7 +29,7 @@
       "category": "character",
       "commercial_use": "owner-authorized for RIFT OPS",
       "final_path": "assets/characters/kestrel/kestrel_alpha.glb",
-      "final_sha256": "5467641851313a51d2075b900a10f8eb5f0747d3c41afa19f7c9af1ff5797b7b",
+      "final_sha256": "f8f61ed5317bbdb486488be60e9715e7ad830fe9d518afa958cca99dbb42085d",
       "id": "chr_kestrel_alpha",
       "item_url": "",
       "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
@@ -40,7 +40,7 @@
       "redistribution_permission": "owner-authorized within RIFT OPS",
       "runtime_resource": "res://assets/characters/kestrel/kestrel_alpha.glb",
       "source": "original",
-      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
+      "source_sha256": "f1b00d8b368c4944e76ce14ca2a3fa600dd08510e04668e9f8d42e5e9d84082f",
       "title": "Kestrel Alpha reconnaissance variant",
       "verification_status": "binary generation complete; Godot import/render verification pending"
     },
@@ -51,7 +51,7 @@
       "category": "character",
       "commercial_use": "owner-authorized for RIFT OPS",
       "final_path": "assets/characters/kestrel/kestrel_beta.glb",
-      "final_sha256": "50e3c0d8be355ea55dd8b0db4caa5a0bfbf125398ff48d9f9e3274ddf69001e8",
+      "final_sha256": "8105c64e3ee08391ff7c19af761c85126366cb90ac130478429972f46ac9cbca",
       "id": "chr_kestrel_beta",
       "item_url": "",
       "license": "Project-original; owner-authorized for RIFT OPS use/modification/redistribution",
@@ -62,7 +62,7 @@
       "redistribution_permission": "owner-authorized within RIFT OPS",
       "runtime_resource": "res://assets/characters/kestrel/kestrel_beta.glb",
       "source": "original",
-      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
+      "source_sha256": "f1b00d8b368c4944e76ce14ca2a3fa600dd08510e04668e9f8d42e5e9d84082f",
       "title": "Kestrel Beta assault variant",
       "verification_status": "binary generation complete; Godot import/render verification pending"
     },
@@ -84,7 +84,7 @@
       "redistribution_permission": "owner-authorized within RIFT OPS",
       "runtime_resource": "res://assets/weapons/ar7/ar7_pipeline.glb",
       "source": "original",
-      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
+      "source_sha256": "f1b00d8b368c4944e76ce14ca2a3fa600dd08510e04668e9f8d42e5e9d84082f",
       "title": "AR-7 pipeline-proof rifle",
       "verification_status": "binary generation complete; Godot import/render verification pending"
     },
@@ -106,7 +106,7 @@
       "redistribution_permission": "owner-authorized within RIFT OPS",
       "runtime_resource": "res://assets/environments/shared/foundry_crate_pipeline.glb",
       "source": "original",
-      "source_sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40",
+      "source_sha256": "f1b00d8b368c4944e76ce14ca2a3fa600dd08510e04668e9f8d42e5e9d84082f",
       "title": "Foundry pipeline-proof cargo crate",
       "verification_status": "binary generation complete; Godot import/render verification pending"
     },
@@ -390,11 +390,15 @@
     },
     {
       "path": "tools/asset_processing/animation_library.py",
-      "sha256": "9d1da9283c03796c046ea1ebf4df948d94b721f281a0945cfea255a881f0bdcc"
+      "sha256": "6fba3fefa2a09c5690ada68eafc5d50a3ec8b7623856cdcec672abfb3ba3947a"
+    },
+    {
+      "path": "tools/asset_processing/rig.py",
+      "sha256": "193557254f1da6c2bfdaeb6e4b85bc26b236ca659d4ad6d883322ed83993bd1f"
     },
     {
       "path": "tools/asset_processing/generate_original_assets.py",
-      "sha256": "76f9a29197bd5c31688493370c3f01271d4b3d34d362a3a265f7a61a48d91f40"
+      "sha256": "f1b00d8b368c4944e76ce14ca2a3fa600dd08510e04668e9f8d42e5e9d84082f"
     }
   ],
   "project": "RIFT OPS",

@@ -134,8 +134,8 @@ func _emit_preview(image: Image, file_name: String) -> void:
 	## Azure artifact downloads are unavailable in the development sandbox.
 	## Emit a small review copy as data annotations; never publish it or add it to Git.
 	var preview := image.duplicate() as Image
-	preview.resize(480, 270, Image.INTERPOLATE_BILINEAR)
-	var jpeg := preview.save_jpg_to_buffer(0.50)
+	preview.resize(960, 540, Image.INTERPOLATE_BILINEAR)
+	var jpeg := preview.save_jpg_to_buffer(0.75)
 	_check(not jpeg.is_empty(), "review preview JPEG encoding succeeds")
 	if jpeg.is_empty():
 		return
@@ -154,7 +154,7 @@ func _emit_preview(image: Image, file_name: String) -> void:
 	for index in range(chunk_count):
 		var data := encoded.substr(index * chunk_size, chunk_size)
 		print("::notice::RIFT-PREVIEW id=%s chunk=%d/%d encoding=jpeg-base64 data=%s" % [preview_id, index + 1, chunk_count, data])
-	print("::notice::ASSET_RENDER_PREVIEW id=%s bytes=%d chunks=%d width=480 height=270" % [preview_id, jpeg.size(), chunk_count])
+	print("::notice::ASSET_RENDER_PREVIEW id=%s bytes=%d chunks=%d width=960 height=540" % [preview_id, jpeg.size(), chunk_count])
 
 func _check(condition: bool, message: String) -> void:
 	if condition:

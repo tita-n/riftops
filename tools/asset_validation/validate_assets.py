@@ -366,7 +366,7 @@ def check_manifest(report: Report) -> dict:
             continue
         if hashlib.sha256(target.read_bytes()).hexdigest() != source.get("sha256"):
             report.error(f"producer source SHA-256 mismatch: {relative}")
-    for required in ("geometry.py", "gltf_builder.py", "animation_library.py", "generate_original_assets.py"):
+    for required in ("geometry.py", "gltf_builder.py", "animation_library.py", "rig.py", "generate_original_assets.py"):
         if "tools/asset_processing/" + required not in producer_paths:
             report.error(f"producer source lacks provenance record: {required}")
     return document

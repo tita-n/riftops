@@ -89,6 +89,14 @@ func _run() -> void:
 		await process_frame
 		_check(presentation.model != null and presentation.skeleton != null and presentation.animation_player != null, variant + " presentation controller instantiates imported rig")
 		_check(presentation.weapon_root != null and presentation.muzzle_marker != null, variant + " presentation attaches rifle and finds muzzle")
+		presentation.play_clip("aim", 0.0, true)
+		if presentation.animation_player != null:
+			presentation.animation_player.seek(0.0, true)
+		await process_frame
+		var aim_primary_error := _socket_error(presentation, "weapon_primary_grip", "weapon_primary_grip")
+		var aim_support_error := _socket_error(presentation, "weapon_support_grip", "weapon_support_grip")
+		_check(aim_primary_error < 0.02, variant + " primary grip meets right hand socket: %.5f m" % aim_primary_error)
+		_check(aim_support_error < 0.025, variant + " support grip meets left hand socket: %.5f m" % aim_support_error)
 		var loops_valid := true
 		for clip in Presentation.LOOP_CLIPS:
 			if presentation.has_clip(clip):
@@ -102,12 +110,19 @@ func _run() -> void:
 		_check(presentation.current_clip == "fire", variant + " shot feedback selects fire clip")
 		presentation.play_reload()
 		_check(presentation.current_clip == "reload", variant + " reload feedback selects reload clip")
+		if presentation.animation_player != null:
+			presentation.animation_player.seek(0.55, true)
+		await process_frame
+		var reload_magazine_error := _socket_error(presentation, "weapon_support_grip", "weapon_magazine")
+		_check(reload_magazine_error < 0.025, variant + " support hand meets magazine during reload: %.5f m" % reload_magazine_error)
 		presentation.set_alive(false)
-		_check(presentation.current_clip == "death", variant + " elimination selects death clip")
+		_check(presentation.current_clip == "death" and presentation.weapon_root != null and not presentation.weapon_root.visible, variant + " elimination selects death and releases rifle")
 		presentation.set_alive(true)
-		_check(presentation.current_clip == "respawn" and presentation.animation_player.speed_scale == 1.0, variant + " respawn restarts animation playback")
+		_check(presentation.current_clip == "respawn" and presentation.animation_player.speed_scale == 1.0 and presentation.weapon_root != null and not presentation.weapon_root.visible, variant + " respawn restarts animation with rifle stowed")
+		presentation._process(1.0)
+		_check(presentation.current_clip == "idle" and presentation.weapon_root != null and presentation.weapon_root.visible, variant + " completed respawn restores idle and rifle")
 		var imported_clip_count: int = presentation.animation_player.get_animation_list().size() if presentation.animation_player != null else 0
-		controller_evidence[variant] = {"clips": imported_clip_count, "weapon_attached": presentation.weapon_root != null, "muzzle_attached": presentation.muzzle_marker != null}
+		controller_evidence[variant] = {"clips": imported_clip_count, "weapon_attached": presentation.weapon_root != null, "muzzle_attached": presentation.muzzle_marker != null, "aim_primary_error": aim_primary_error, "aim_support_error": aim_support_error, "reload_magazine_error": reload_magazine_error}
 		presentation.queue_free()
 		await process_frame
 	evidence["controllers"] = controller_evidence
@@ -145,6 +160,13 @@ func _run() -> void:
 		evidence["audio_seconds"] = audio.get_length()
 	print("ASSET_SMOKE_EVIDENCE ", JSON.stringify(evidence))
 	_finish()
+
+func _socket_error(presentation, socket_name: String, weapon_marker: String) -> float:
+	var socket := presentation.attachment(socket_name) as Node3D
+	var marker := presentation.weapon_attachment(weapon_marker) as Node3D
+	if socket == null or marker == null:
+		return 999.0
+	return socket.global_position.distance_to(marker.global_position)
 
 func _bone_poses(skeleton: Skeleton3D) -> Array[Transform3D]:
 	var poses: Array[Transform3D] = []

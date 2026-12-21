@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import struct
 import sys
 import tempfile
@@ -16,6 +17,7 @@ sys.path.insert(0, str(ROOT / "tools" / "asset_validation"))
 from animation_library import clip_specs  # noqa: E402
 from geometry import rounded_box  # noqa: E402
 from gltf_builder import GlbBuilder, MeshBuilder, read_glb  # noqa: E402
+from rig import attachment_metrics, carry_support_offset  # noqa: E402
 from validate_assets import Report, accessor_values, png_dimensions  # noqa: E402
 
 
@@ -90,6 +92,18 @@ class AssetPipelineTests(unittest.TestCase):
                             for axis in range(3):
                                 self.assertAlmostEqual(start[pose_index][joint][axis], end[pose_index][joint][axis], places=6,
                                                        msg=f"{name} loop seam does not close for {joint}")
+
+    def test_weapon_sockets_meet_hands_through_carry_clips(self) -> None:
+        for name, times, pose_function in clip_specs():
+            if name in {"death", "respawn"}:
+                continue  # Rifle is deliberately stowed during these transitions.
+            for time in times:
+                with self.subTest(clip=name, time=time):
+                    rotations, offsets = pose_function(time)
+                    reload_amount = math.sin(math.pi * min(1.0, max(0.0, time / 1.4))) if name == "reload" else 0.0
+                    metrics = attachment_metrics(rotations, offsets, carry_support_offset(reload_amount))
+                    self.assertLess(float(metrics["support_error"]), 0.001)
+                    self.assertGreater(float(metrics["muzzle_forward"]), 0.25)
 
     def test_committed_character_has_real_skin_and_clips(self) -> None:
         expected_clips = {"idle", "walk", "run", "sprint", "jump", "crouch", "slide", "aim", "fire", "reload", "equip", "hit", "death", "respawn"}
