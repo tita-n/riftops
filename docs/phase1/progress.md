@@ -2,12 +2,13 @@
 
 ## Current milestone
 
-**MILESTONE:** P1.2 operator/animation (P1.0 and P1.1 proof gate complete)
-**STATUS:** IN PROGRESS — shared Kestrel rig, two variants, full animation states and actor presentation integration
+**MILESTONE:** P1.3 movement/camera/touch (P1.2 functional proof complete; final art/performance gates open)
+**STATUS:** IN PROGRESS — specified motor, stance, camera and independent multitouch implementation
 **BASELINE COMMIT:** `d1ba73a81f9fdd0048b2bd4908ed34b85f562af1`  
 **P1.0 AUDIT COMMIT:** `7a63bd1ff90389b1c273f333b0fc508c2e0d9dd4`
 **P1.1 PROOF COMMITS:** `ad986789708f50d17fe680ff3cf5af319c711270`, `9e3df45ff2dec60979fdc5dd443f0a202f775357`
-**P1.1 CI EVIDENCE:** runs `50689595815` and `50689988443`; see `milestone-p1.1.md`
+**P1.2 PROOF COMMIT:** `9cbeec509e30e3728431d097f78024743d07bb67`
+**CI EVIDENCE:** P1.1 runs `50689595815`/`50689988443`; P1.2 run `50909540569`; see milestone reports
 **BRANCH:** `arena/ef4f8f81-riftops` (fixed by the execution environment; no alternate branch created)  
 **PULL REQUEST:** not opened yet
 
@@ -22,7 +23,7 @@
 
 ## Workspace resume note
 
-The assignment began with a shallow local `HEAD=e59ee4b` and uncommitted files while the remote was `d1ba73a`. All 52 files were verified byte-identical to remote `d1ba73a`; the current branch ref/index was fast-forwarded without source changes. Current expected state is clean at `d1ba73a` plus only the new P1.0 documentation commit(s). If this differs, stop and compare before overwriting anything.
+The assignment began with a shallow local `HEAD=e59ee4b` and uncommitted files while the remote was `d1ba73a`; all 52 files were verified before fast-forwarding only ref/index. A later sandbox recreation repeated that base-clone condition: the existing branch was fetched, remote HEAD `54306ba` was verified, and only ref/index were fast-forwarded while preserving working files. Status then showed only the expected IK edits. Current expected HEAD is `9cbeec5` plus the P1.2 evidence documentation commit. If state differs, stop and compare; never reset/clean or overwrite unrelated work.
 
 ## Implementation constraints for continuation
 
@@ -35,13 +36,13 @@ The assignment began with a shallow local `HEAD=e59ee4b` and uncommitted files w
 - No performance claim without comparable measurements; no physical Android claim without physical devices.
 - The environment fixes the current branch. Use coherent commits and a PR from this branch rather than the directive's suggested alternate branch names.
 
-## Next bounded tasks — P1.2
+## Next bounded tasks — P1.3
 
-1. Extend the original shared 22-joint Kestrel rig with two deterministic appearance variants and equivalent collision/attachment dimensions; register both GLBs and hashes.
-2. Add and validate the full presentation clip set (idle/locomotion/sprint/air/crouch/slide/aim/fire/reload/equip/death/respawn), then integrate an animation controller into `RiftPlayer` without giving it gameplay authority.
-3. Preserve the existing collision, camera, muzzle/RPC path and original solo/ENet tests; add imported-actor and variant regression checks plus rendered front/rear/side evidence.
-4. Review actual motion and attachment placement; do not claim convincing animation or final art solely from clip names or nonblank captures.
-5. Keep P1.1 validators/APK checks green and record exact CI results and any failed/skipped checks before committing P1.2.
+1. Extract a deterministic character motor with 4.5 m/s normal, 6.8 sprint, 3.0 aiming, 2.3 crouch, approximately 8.0 slide initial speed, 0.65 s slide/1.25 s cooldown and approximately 1.1 m jump; document any tuning.
+2. Add stance/collision transitions and approved motor state to local/host/remote presentation without allowing animation or clients to grant movement authority.
+3. Improve shoulder/aim camera collision, sensitivity and restrained shake; add independent move/look and sprint/jump/crouch/slide/aim/fire/reload/switch touch controls with cancellation/focus-loss cleanup.
+4. Add deterministic motor/trajectory/stance and simultaneous-touch regressions plus independent-process movement/correction coverage; preserve all 128 original checks and real ENet combat.
+5. Capture side-angle/gameplay evidence for P1.2 attachments and P1.3 motion. Do not claim foot planting, convincing normal-speed animation, physical ergonomics or performance without direct/measured evidence.
 
 ## Later dependency order
 
@@ -50,7 +51,7 @@ P1.2 shared Kestrel rig/two variants/animation → P1.3 motor/camera/touch → P
 ## Blockers
 
 - Physical Android devices and approved performance test hardware.
-- Direct visual review of remote captures in this sandbox due asset-download `EOF`; CI capture itself works.
-- Local Godot/Android dependencies are absent; CI is available for Godot/Android. The Blender wheel is installed only in ignored `.venv` but cannot load without system X11/OpenGL libraries; the committed stdlib direct-glTF route works locally and needs no Blender.
+- Direct Azure artifact/log downloads still return `EOF`. New CI JPEG previews can be reconstructed from Checks API annotations and have received direct review; older captures without that transport remain unreviewed.
+- Local Godot/Android dependencies are absent; CI is available for Godot/Android. The Blender wheel cannot load without system X11/OpenGL libraries; the committed stdlib direct-glTF route works locally and needs no Blender.
 
-No blocker prevents beginning P1.1 original asset-pipeline work.
+No blocker prevents P1.3 implementation. Physical-device, hotspot, GPU and thermal gates remain unexecuted.

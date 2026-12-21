@@ -7,7 +7,7 @@
 - **IN PROGRESS:** work has begun but acceptance is incomplete.
 - **BLOCKED:** a genuine external dependency prevents this specific evidence gate; dependent implementation may continue.
 - **PASS:** exact requirement implemented and verified with cited evidence.
-- **PASS (PROOF):** the narrow P1.1 pipeline-proof gate passed; it does not imply final art, device or performance acceptance.
+- **PASS (PROOF):** a narrow functional/pipeline proof passed; it does not imply final art, normal-speed motion, device or performance acceptance.
 
 No item below is marked PASS merely because a document or placeholder exists.
 
@@ -20,7 +20,7 @@ No item below is marked PASS merely because a document or placeholder exists.
 | 0.3 | Record exact existing functionality, data flow, gaps, tools and limitations | PASS | `baseline-audit.md`, `architecture.md`, `performance-budget.md` |
 | 0.4 | Establish durable progress and acceptance documents | PASS | This matrix and `progress.md`; update after every milestone |
 | 0.5 | Commit audit before structural refactoring | PASS | P1.0 audit commit `7a63bd1ff90389b1c273f333b0fc508c2e0d9dd4` pushed before P1.1 implementation |
-| 0.6 | Directly review baseline rendered captures | BLOCKED | CI produced PNGs and pixel checks; sandbox asset download returns `EOF`, so no direct visual-review claim |
+| 0.6 | Directly review baseline rendered captures | BLOCKED | Baseline PNGs/pixel checks exist but Azure download returns `EOF`; newer Checks-api JPEG transport does not retroactively review these baseline captures |
 
 ## P1.1 — asset pipeline and architecture
 
@@ -29,23 +29,23 @@ No item below is marked PASS merely because a document or placeholder exists.
 | 1.1 | Reproducible original/licensed asset source→runtime pipeline; raw sources excluded from game export | PASS (PROOF) | Byte-reproducible generator; CI runs 50689595815/50689988443 and explicit APK source-exclusion gate passed |
 | 1.2 | Godot 4.5.1-compatible GLB/glTF and verified conversion route for any FBX/OBJ | PASS (GLB PROOF) | Actual Godot 4.5.1 import passed; no FBX/OBJ route or support is claimed |
 | 1.3 | PBR texture/material standards, color spaces, normals, mipmaps and deliberate compression | IN PROGRESS | Embedded maps import/render; final color-space/mipmap/compression measurements remain |
-| 1.4 | Rig/skeleton/skin/animation and attachment validation | PASS (PROOF) | Godot run 50689595815: 22 bones, idle/walk, walk_pose_changed=true; markers/materials passed |
+| 1.4 | Rig/skeleton/skin/animation and attachment validation | PASS (PROOF) | Run 50909540569: 22 bones, 14/14 clips changing poses on three rigs; aim/magazine socket measurements passed |
 | 1.5 | Audio import, buses and low-latency short effects/longer ambience route | IN PROGRESS | WAV import/playback passed; buses/ambience and device latency remain |
 | 1.6 | License/provenance register and attribution | IN PROGRESS | Original register/hashes/notices pass; in-game credits and future external records remain |
-| 1.7 | Offline automated asset tests integrated into CI | PASS (PROOF) | Six stdlib tests plus validator/Godot/APK gates passed in CI |
+| 1.7 | Offline automated asset tests integrated into CI | PASS (PROOF) | Eight stdlib tests plus validator/Godot/socket/APK gates passed in run 50909540569 |
 | 1.8 | Prove pipeline with static model + rigged animated humanoid + weapon + PBR material + sound in Godot and APK | PASS (PROOF) | Godot render/playback and explicit APK content gate passed in run 50689988443 |
-| 1.9 | Incremental architecture with clear authority/presentation/session boundaries | IN PROGRESS | Target documented; implementation and regression evidence pending |
+| 1.9 | Incremental architecture with clear authority/presentation/session boundaries | IN PROGRESS | Operator presentation boundary implemented and original solo/ENet tests pass; motor/weapon/camera extraction remains |
 
 ## P1.2 — Kestrel operator and animation
 
 | ID | Requirement | Status | Acceptance evidence required |
 |---|---|---|---|
-| 2.1 | Production-quality original/licensed rigged Kestrel operator, not primitives/mannequin | NOT STARTED | Running Godot front/rear/side captures and asset inspection |
-| 2.2 | Two visually distinct appearance variants sharing compatible rig/collision | NOT STARTED | In-game comparison, gear/pattern/insignia distinction and equivalence tests |
-| 2.3 | Convincing idle, locomotion, sprint, jump/air, crouch, slide and aim poses | NOT STARTED | Gameplay recording plus pose/transition inspection |
-| 2.4 | Fire, reload, equip/switch, hit/death and respawn presentation | NOT STARTED | Gameplay recording and event-driven state tests |
-| 2.5 | Smooth transitions/blending and correct feet/hands/weapon attachments | NOT STARTED | Motion evidence at normal speed and slow inspection; no foot/hand sliding claim without review |
-| 2.6 | Animation remains presentation-only and performs acceptably on target tiers | NOT STARTED | Authority tests and measured update/render cost |
+| 2.1 | Production-quality original/licensed rigged Kestrel operator, not primitives/mannequin | IN PROGRESS | Original custom skinned/PBR geometry is integrated; direct review still finds blocky/stylized art and foreshortened rifles; final front/rear/side art acceptance open |
+| 2.2 | Two visually distinct appearance variants sharing compatible rig/collision | PASS (PROOF) | Alpha/Beta gear and palettes directly reviewed; identical 22 joints/rest transforms/attachments and deterministic in-game selection tested |
+| 2.3 | Convincing idle, locomotion, sprint, jump/air, crouch, slide and aim poses | IN PROGRESS | All required clips change real bone poses; normal-speed gameplay/pose quality and foot planting not yet accepted |
+| 2.4 | Fire, reload, equip/switch, hit/death and respawn presentation | IN PROGRESS | Clips and controller event tests pass, including reload magazine target and death/respawn stow; equip/switch gameplay awaits P1.4 |
+| 2.5 | Smooth transitions/blending and correct feet/hands/weapon attachments | IN PROGRESS | Complete tracks/blends and near-zero aim socket error verified; mid-reload error 0.01395 m; normal-speed/foot review open |
+| 2.6 | Animation remains presentation-only and performs acceptably on target tiers | IN PROGRESS | Authority boundaries and original solo/ENet regressions pass; target-tier cost is unmeasured |
 
 ## P1.3 — movement, camera and touch
 

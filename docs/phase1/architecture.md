@@ -2,9 +2,9 @@
 
 ## Status
 
-**IN PROGRESS — P1.0 actual architecture documented in `baseline-audit.md`; no structural refactor performed yet.**
+**IN PROGRESS — P1.2 presentation boundary implemented; motor/weapon/camera extraction remains.**
 
-The Phase 0 `Main` session owner, ENet transport, authoritative `MatchRules`, snapshot DTO and independent-process tests are retained. Phase 1 will extract responsibilities only where a concrete feature or test requires them. A directory diagram is not a reason to rewrite working code.
+The Phase 0 `Main` session owner, ENet transport, authoritative `MatchRules`, snapshot DTO and independent-process tests are retained. `RiftOperatorPresentation` now consumes imported Kestrel scenes and clip state without changing health, ammunition, position authority, damage or score; `RiftPlayer` retains collision and the original authoritative muzzle path. Offline `rig.py` is producer/test tooling only, not a runtime dependency. Further extraction occurs only where a concrete feature or test requires it.
 
 ## Target data flow
 
