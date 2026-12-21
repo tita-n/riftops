@@ -71,7 +71,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_visible = DisplayServer.is_touchscreen_available() or OS.has_feature("android")
-	look_sensitivity = 0.0045 * GameConfig.look_sensitivity
+	var config := get_node_or_null("/root/GameConfig")
+	if config != null:
+		look_sensitivity = 0.0045 * float(config.get("look_sensitivity"))
 	_build_hud()
 	resized.connect(_layout)
 	resized.connect(queue_redraw)
@@ -191,12 +193,15 @@ func _build_menu_overlay() -> void:
 	sensitivity.min_value = 0.5
 	sensitivity.max_value = 2.0
 	sensitivity.step = 0.05
-	sensitivity.value = GameConfig.look_sensitivity
+	var session_config := get_node_or_null("/root/GameConfig")
+	sensitivity.value = float(session_config.get("look_sensitivity")) if session_config != null else 1.0
 	sensitivity.custom_minimum_size.y = 32
 	sensitivity.value_changed.connect(func(value: float) -> void:
-		GameConfig.look_sensitivity = value
 		look_sensitivity = 0.0045 * value
-		GameConfig.save_settings()
+		var current_config := get_node_or_null("/root/GameConfig")
+		if current_config != null:
+			current_config.set("look_sensitivity", value)
+			current_config.call("save_settings")
 	)
 	box.add_child(sensitivity)
 	var resume := _button("RESUME", CYAN)

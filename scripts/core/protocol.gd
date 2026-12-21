@@ -54,9 +54,9 @@ static func valid_input(packet: Dictionary) -> bool:
 	for key in ["flags", "edges", "action"]:
 		if not (packet.get(key) is int):
 			return false
-	if int(packet["flags"]) < 0 or int(packet["flags"]) > HELD_ACTION_MASK:
+	if int(packet["flags"]) < 0 or (int(packet["flags"]) & ~HELD_ACTION_MASK) != 0:
 		return false
-	if int(packet["edges"]) < 0 or int(packet["edges"]) > EDGE_ACTION_MASK:
+	if int(packet["edges"]) < 0 or (int(packet["edges"]) & ~EDGE_ACTION_MASK) != 0:
 		return false
 	if int(packet["action"]) < 0:
 		return false
