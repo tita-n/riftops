@@ -49,7 +49,9 @@ func _yaw_to_center(at: Vector3) -> float:
 	return atan2(-direction.x, -direction.z)
 
 func _place_local() -> float:
-	var at := Vector3(15, 0.05, 15)
+	# Opposite the solo bot's farthest spawn (13,13); the old (15,15) lane
+	# correctly collided with that player after roughly two metres.
+	var at := Vector3(15, 0.05, -15)
 	var yaw := _yaw_to_center(at)
 	var state: PlayerState = game.rules.players[1]
 	state.position = at
