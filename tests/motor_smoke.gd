@@ -40,10 +40,11 @@ func _run() -> void:
 	await _measure_jump()
 	await _measure_slide()
 	await _measure_ceiling()
-	print("MOTOR_SMOKE_EVIDENCE run=%s sprint=%s aim=%s crouch=%s jump_m=%s slide_initial_duration_cooldown=%s ceiling=%s result=%s failures=%d" % [
+	await _measure_camera()
+	print("MOTOR_SMOKE_EVIDENCE run=%s sprint=%s aim=%s crouch=%s jump_m=%s slide_initial_duration_cooldown=%s ceiling=%s camera=%s result=%s failures=%d" % [
 		evidence.get("run", "missing"), evidence.get("sprint", "missing"), evidence.get("aim", "missing"),
 		evidence.get("crouch", "missing"), evidence.get("jump", "missing"), evidence.get("slide", "missing"),
-		evidence.get("ceiling", "missing"), "PASS" if failures == 0 else "FAIL", failures])
+		evidence.get("ceiling", "missing"), evidence.get("camera", "missing"), "PASS" if failures == 0 else "FAIL", failures])
 	print("MOTOR_SMOKE_RESULT %s failures=%d" % ["PASS" if failures == 0 else "FAIL", failures])
 	quit(0 if failures == 0 else 1)
 
@@ -132,20 +133,23 @@ func _measure_slide() -> void:
 	var node: RiftPlayer = game.player_nodes[1]
 	packet["slide"] = true
 	game.set_automation_input(packet)
-	await physics_frame
-	await physics_frame
+	var initial_speed := 0.0
+	var slide_frames := 0
+	for index in range(2):
+		await physics_frame
+		if node.motor.sliding:
+			slide_frames += 1
+			initial_speed = maxf(initial_speed, Vector2(node.velocity.x, node.velocity.z).length())
 	packet["slide"] = false
 	game.set_automation_input(packet)
-	var initial_speed := Vector2(node.velocity.x, node.velocity.z).length()
 	_check(node.motor.sliding, "real slide enters sliding state")
 	_check(initial_speed > 7.4 and initial_speed <= 8.05, "real slide initial speed %.4f m/s %s" % [initial_speed, _context(node)])
 	var capsule := node.collision.shape as CapsuleShape3D
 	_check(node.motor.crouching and is_equal_approx(capsule.height, RiftPlayer.CROUCH_HEIGHT), "real slide shortens collision capsule")
-	var frames := 0
-	while node.motor.sliding and frames < 60:
+	while node.motor.sliding and slide_frames < 60:
 		await physics_frame
-		frames += 1
-	var duration := frames * DT
+		slide_frames += 1
+	var duration := slide_frames * DT
 	_check(duration > 0.45 and duration < 0.75, "real slide duration %.4f s" % duration)
 	_check(node.motor.slide_cooldown > 1.0, "real slide starts post-slide cooldown")
 	evidence["slide"] = "%.4f/%.4f/%.4f" % [initial_speed, duration, node.motor.slide_cooldown]
@@ -187,6 +191,29 @@ func _measure_ceiling() -> void:
 	_check(not node.motor.crouching and node.can_stand(), "removing ceiling permits standing")
 	_check(is_equal_approx(capsule.height, RiftPlayer.STAND_HEIGHT), "standing restores full capsule")
 	evidence["ceiling"] = "PASS" if failures == failures_before else "FAIL"
+
+func _measure_camera() -> void:
+	var failures_before := failures
+	var yaw := _place_local()
+	game.set_automation_input(_automation(yaw, Protocol.ACTION_AIM, false))
+	for index in range(35):
+		await physics_frame
+	var node: RiftPlayer = game.player_nodes[1]
+	_check(node.camera_rig.position.x > 0.75, "aim camera moves to shoulder offset %.3f" % node.camera_rig.position.x)
+	_check(absf(node.camera_rig.spring_length - 2.8) < 0.08, "aim camera shortens spring to %.3f" % node.camera_rig.spring_length)
+	_check(absf(node.camera.fov - 58.0) < 0.2, "aim camera narrows FOV to %.3f" % node.camera.fov)
+	# Face north with the south wall directly behind the third-person spring.
+	var state: PlayerState = game.rules.players[1]
+	state.position = Vector3(0, 0.05, 17)
+	state.yaw = 0.0
+	state.pitch = 0.0
+	game._sync_authority_nodes(true)
+	game.set_automation_input(_automation(0.0, 0, false))
+	for index in range(20):
+		await physics_frame
+	_check(node.camera.global_position.z < 17.95, "SpringArm wall collision keeps camera at z=%.4f" % node.camera.global_position.z)
+	_check(node.camera_rig.get_hit_length() < 4.5, "SpringArm reports shortened wall hit length %.4f" % node.camera_rig.get_hit_length())
+	evidence["camera"] = "PASS" if failures == failures_before else "FAIL"
 
 func _context(node: RiftPlayer) -> String:
 	var state: PlayerState = game.rules.players[1]

@@ -389,6 +389,16 @@ func _test_multi_touch() -> void:
 	equal(hud.get_move_input(), Vector2.ZERO, "focus loss clears movement touch")
 	check(not hud.is_firing() and not hud.is_action_held(Protocol.ACTION_SPRINT), "focus loss clears fire and held actions")
 	equal(hud.consume_action_edges(), 0, "focus loss clears queued action edges")
+	var sliders := hud.menu_overlay.find_children("*", "HSlider", true, false)
+	equal(sliders.size(), 1, "tactical menu exposes one look sensitivity slider")
+	if not sliders.is_empty():
+		var slider := sliders[0] as HSlider
+		var config := root.get_node("GameConfig")
+		var previous_sensitivity := float(config.get("look_sensitivity"))
+		slider.value = 1.5
+		approx(hud.look_sensitivity, 0.00675, "sensitivity slider updates look scale")
+		approx(float(config.get("look_sensitivity")), 1.5, "sensitivity slider updates persisted setting")
+		slider.value = previous_sensitivity
 	hud.queue_free()
 	await process_frame
 
