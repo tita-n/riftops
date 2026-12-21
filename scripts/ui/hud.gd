@@ -457,9 +457,9 @@ func _handle_touch(index: int, position: Vector2, pressed: bool) -> void:
 				_fire_touch = index
 			else:
 				return
-				get_viewport().set_input_as_handled()
-				queue_redraw()
-				return
+			get_viewport().set_input_as_handled()
+			queue_redraw()
+			return
 		for action in ACTION_BUTTONS:
 			if position.distance_to(_action_center(action)) <= _action_radius(action):
 				if _action_touches.has(action):
