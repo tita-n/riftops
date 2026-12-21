@@ -1,12 +1,14 @@
 class_name RiftPlayer
 extends CharacterBody3D
 ## Shared host/client operative controller and third-person presentation.
-## Imported Kestrel animation is presentation-only; collision and authority stay here.
+## RiftCharacterMotor owns movement rules; this body owns collision and move_and_slide.
 
 const OperatorPresentation = preload("res://scripts/game/operator_presentation.gd")
-const SPEED: float = 5.4
-const ACCELERATION: float = 16.0
-const GRAVITY: float = 18.0
+const Motor = preload("res://scripts/game/character_motor.gd")
+const Protocol = preload("res://scripts/core/protocol.gd")
+const STAND_HEIGHT: float = 1.8
+const CROUCH_HEIGHT: float = 1.25
+const CAPSULE_RADIUS: float = 0.42
 
 var player_id: int = -1
 var callsign: String = "OPERATIVE"
@@ -18,6 +20,8 @@ var network_interpolation: bool = false
 var target_position: Vector3 = Vector3.ZERO
 var target_yaw: float = 0.0
 var target_pitch: float = 0.0
+var motor: RiftCharacterMotor = Motor.new()
+var motor_flags: int = 0
 
 var visual_root: Node3D
 var weapon_pivot: Node3D
@@ -34,15 +38,12 @@ var _shield_mat: StandardMaterial3D
 var _recoil: float = 0.0
 var _flash_remaining: float = 0.0
 var _walk_time: float = 0.0
+var _shake_time: float = 0.0
 var _alive: bool = true
 var _protected: bool = false
 var _last_label: String = ""
 var _previous_health: float = 100.0
 var _was_reloading: bool = false
-var _crouching_visual: bool = false
-var _sliding_visual: bool = false
-var _aiming_visual: bool = false
-var _sprinting_visual: bool = false
 var _using_imported_presentation: bool = false
 
 func configure(id: int, display_name: String, local: bool, color: Color) -> void:
@@ -67,10 +68,10 @@ func _ready() -> void:
 func _build_collision() -> void:
 	collision = CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.42
-	capsule.height = 1.8
+	capsule.radius = CAPSULE_RADIUS
+	capsule.height = STAND_HEIGHT
 	collision.shape = capsule
-	collision.position.y = 0.9
+	collision.position.y = STAND_HEIGHT * 0.5
 	add_child(collision)
 
 func _build_model() -> void:
@@ -81,7 +82,6 @@ func _build_model() -> void:
 	var armor_light := _material(accent.darkened(0.45), 0.45, 0.38)
 	var dark := _material(Color("070d16"), 0.7, 0.3)
 	_visor_mat = _emissive(accent, 2.2)
-
 	for x in [-0.21, 0.21]:
 		_mesh(visual_root, _capsule(0.13, 0.68), dark, Vector3(x, 0.39, 0))
 		_mesh(visual_root, _box_mesh(Vector3(0.28, 0.18, 0.42)), armor, Vector3(x, 0.10, -0.07))
@@ -93,7 +93,6 @@ func _build_model() -> void:
 	_mesh(visual_root, _capsule(0.10, 0.28), dark, Vector3(0, 1.48, 0))
 	_mesh(visual_root, _sphere(0.27), armor, Vector3(0, 1.70, 0))
 	_mesh(visual_root, _box_mesh(Vector3(0.40, 0.13, 0.08)), _visor_mat, Vector3(0, 1.72, -0.245))
-
 	weapon_pivot = Node3D.new()
 	weapon_pivot.name = "WeaponPivot"
 	weapon_pivot.position = Vector3(0.34, 1.27, -0.12)
@@ -108,7 +107,6 @@ func _build_model() -> void:
 	weapon_pivot.add_child(muzzle)
 	muzzle_flash = _mesh(muzzle, _sphere(0.09), _emissive(Color("fff2a8"), 4.0), Vector3.ZERO)
 	muzzle_flash.visible = false
-
 	name_label = Label3D.new()
 	name_label.name = "Callsign"
 	name_label.position = Vector3(0, 2.18, 0)
@@ -120,7 +118,6 @@ func _build_model() -> void:
 	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_label.no_depth_test = false
 	add_child(name_label)
-
 	_shield_mat = _emissive(accent, 0.8)
 	_shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shield_mat.albedo_color = Color(accent, 0.10)
@@ -135,8 +132,6 @@ func _build_operator_presentation() -> void:
 	operator_presentation.name = "KestrelPresentation"
 	operator_presentation.configure("alpha" if player_id == 1 else "beta")
 	add_child(operator_presentation)
-	# The original primitives remain a deterministic fallback and visual
-	# reference until imported art has passed rendered/physical-device review.
 	_using_imported_presentation = is_instance_valid(operator_presentation.model) and is_instance_valid(operator_presentation.animation_player)
 	visual_root.visible = not _using_imported_presentation
 	if is_instance_valid(muzzle_flash):
@@ -145,7 +140,7 @@ func _build_operator_presentation() -> void:
 func _build_camera() -> void:
 	camera_rig = SpringArm3D.new()
 	camera_rig.name = "ThirdPersonCamera"
-	camera_rig.position = Vector3(0, 1.45, 0)
+	camera_rig.position = Vector3(0.58, 1.50, 0)
 	camera_rig.spring_length = 4.6
 	camera_rig.margin = 0.22
 	camera_rig.collision_mask = 1
@@ -203,7 +198,7 @@ func _mesh(parent: Node3D, mesh: Mesh, material: Material, at: Vector3) -> MeshI
 
 func set_aim(yaw: float, pitch: float) -> void:
 	aim_yaw = wrapf(yaw, -PI, PI)
-	aim_pitch = clampf(pitch, -1.15, 1.15)
+	aim_pitch = clampf(pitch, Protocol.MIN_PITCH, Protocol.MAX_PITCH)
 	rotation.y = aim_yaw
 	if is_instance_valid(camera_rig):
 		camera_rig.rotation.x = aim_pitch
@@ -213,15 +208,24 @@ func set_aim(yaw: float, pitch: float) -> void:
 func set_network_target(position_value: Vector3, yaw: float, pitch: float) -> void:
 	target_position = position_value
 	target_yaw = wrapf(yaw, -PI, PI)
-	target_pitch = clampf(pitch, -1.15, 1.15)
+	target_pitch = clampf(pitch, Protocol.MIN_PITCH, Protocol.MAX_PITCH)
 	network_interpolation = true
 	if global_position.distance_to(target_position) > 5.0:
 		global_position = target_position
 		set_aim(target_yaw, target_pitch)
 
+func apply_motor_state(flags: int, remaining: float, cooldown: float) -> void:
+	var was_crouching := motor.crouching
+	motor.restore(flags, remaining, cooldown)
+	motor_flags = flags
+	if was_crouching != motor.crouching:
+		_update_collision_stance()
+
 func set_state_visual(state: PlayerState) -> void:
 	set_alive(state.alive)
 	set_protected(state.spawn_protection > 0.0 and state.alive)
+	if network_interpolation:
+		apply_motor_state(state.motor_flags, state.slide_remaining, state.slide_cooldown)
 	if is_instance_valid(operator_presentation):
 		if state.health < _previous_health and state.alive:
 			operator_presentation.play_hit()
@@ -239,6 +243,9 @@ func set_state_visual(state: PlayerState) -> void:
 
 func set_alive(value: bool) -> void:
 	_alive = value
+	if not value:
+		motor.reset()
+		motor_flags = 0
 	if is_instance_valid(visual_root):
 		visual_root.visible = value and not _using_imported_presentation
 	if is_instance_valid(operator_presentation):
@@ -259,36 +266,63 @@ func teleport(at: Vector3, yaw: float = aim_yaw, pitch: float = aim_pitch) -> vo
 	global_position = at
 	velocity = Vector3.ZERO
 	network_interpolation = false
+	motor.reset()
+	motor_flags = 0
+	_update_collision_stance()
 	set_aim(yaw, pitch)
 	reset_physics_interpolation()
 
-func move_with_input(move: Vector2, yaw: float, delta: float, can_move: bool) -> void:
-	set_aim(yaw, aim_pitch)
-	if not can_move or not _alive:
-		velocity = Vector3.ZERO
+func can_stand() -> bool:
+	if not is_inside_tree() or not is_instance_valid(collision):
+		return true
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return true
+	var standing := CapsuleShape3D.new()
+	# Shrink the query slightly so ordinary floor/wall contact is not treated as a ceiling.
+	standing.radius = CAPSULE_RADIUS - 0.02
+	standing.height = STAND_HEIGHT - 0.04
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = standing
+	query.transform = global_transform * Transform3D(Basis.IDENTITY, Vector3(0, STAND_HEIGHT * 0.5, 0))
+	query.collision_mask = 1
+	query.exclude = [get_rid()]
+	return space.intersect_shape(query, 1).is_empty()
+
+func _update_collision_stance() -> void:
+	if not is_instance_valid(collision):
 		return
+	var capsule := collision.shape as CapsuleShape3D
+	if capsule == null:
+		return
+	var height := CROUCH_HEIGHT if motor.crouching else STAND_HEIGHT
+	capsule.height = height
+	collision.position.y = height * 0.5
+
+func move_with_input(move: Vector2, yaw: float, delta: float, can_move: bool, input: Dictionary = {}) -> void:
+	set_aim(yaw, aim_pitch)
 	var bounded := move.limit_length(1.0)
 	var local_direction := Vector3(bounded.x, 0.0, bounded.y)
 	var world_direction := global_transform.basis * local_direction
 	world_direction.y = 0.0
-	if world_direction.length() > 1.0:
+	if world_direction.length_squared() > 1.0:
 		world_direction = world_direction.normalized()
-	var target_velocity := world_direction * SPEED
-	velocity.x = move_toward(velocity.x, target_velocity.x, ACCELERATION * delta)
-	velocity.z = move_toward(velocity.z, target_velocity.z, ACCELERATION * delta)
-	if is_on_floor():
-		if velocity.y < 0.0:
-			velocity.y = -0.5
-	else:
-		velocity.y -= GRAVITY * delta
+	var was_crouching := motor.crouching
+	var stand_allowed := can_stand() if motor.crouching else true
+	velocity = motor.plan(world_direction, velocity, is_on_floor(), delta, can_move and _alive,
+		int(input.get("flags", 0)), int(input.get("edges", 0)), stand_allowed)
+	if was_crouching != motor.crouching:
+		_update_collision_stance()
 	move_and_slide()
+	motor.after_move(is_on_floor())
+	motor_flags = motor.snapshot_flags(is_on_floor())
 
 func get_aim_direction() -> Vector3:
 	var horizontal := cos(aim_pitch)
 	return Vector3(-sin(aim_yaw) * horizontal, sin(aim_pitch), -cos(aim_yaw) * horizontal).normalized()
 
 func get_muzzle_position() -> Vector3:
-	# Authoritative hitscan origin remains unchanged during the art milestone.
+	# Authoritative hitscan origin remains independent from cosmetic attachments.
 	return muzzle.global_position if is_instance_valid(muzzle) else global_position + Vector3(0, 1.3, 0)
 
 func get_visual_muzzle_position() -> Vector3:
@@ -311,17 +345,35 @@ func _process(delta: float) -> void:
 		set_aim(lerp_angle(aim_yaw, target_yaw, weight), lerpf(aim_pitch, target_pitch, weight))
 	_recoil = maxf(0.0, _recoil - delta * 9.0)
 	_flash_remaining = maxf(0.0, _flash_remaining - delta)
+	_shake_time += delta * 38.0
 	if is_instance_valid(muzzle_flash):
 		muzzle_flash.visible = _flash_remaining > 0.0 and _alive and not _using_imported_presentation
 	if is_instance_valid(weapon_pivot):
 		weapon_pivot.position.z = -0.12 + _recoil * 0.09
-	var speed_ratio := clampf(Vector2(velocity.x, velocity.z).length() / SPEED, 0.0, 1.0)
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	var speed_ratio := clampf(planar_speed / Motor.NORMAL_SPEED, 0.0, 1.0)
 	_walk_time += delta * speed_ratio
 	if is_instance_valid(visual_root):
 		visual_root.position.y = sin(_walk_time * 11.0) * 0.025 * speed_ratio
 		visual_root.visible = _alive and not _using_imported_presentation
 	if is_instance_valid(operator_presentation):
-		operator_presentation.update_locomotion(speed_ratio, _sprinting_visual, _aiming_visual, _crouching_visual, _sliding_visual, not is_on_floor())
+		operator_presentation.update_locomotion(speed_ratio, motor.sprinting, motor.aiming,
+			motor.crouching, motor.sliding, not is_on_floor() and _alive)
+	_update_camera(delta)
+	if is_instance_valid(name_label):
+		name_label.position.y = lerpf(name_label.position.y, 1.60 if motor.crouching else 2.18, 1.0 - exp(-12.0 * delta))
 	if is_instance_valid(shield) and shield.visible:
 		var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.008) * 0.035
 		shield.scale = Vector3(pulse, 1.25 * pulse, pulse)
+
+func _update_camera(delta: float) -> void:
+	if not is_instance_valid(camera_rig) or not is_instance_valid(camera):
+		return
+	var weight := 1.0 - exp(-10.0 * delta)
+	var shoulder := 0.82 if motor.aiming else 0.58
+	var height := 1.18 if motor.crouching else 1.50
+	camera_rig.position = camera_rig.position.lerp(Vector3(shoulder, height, 0), weight)
+	camera_rig.spring_length = lerpf(camera_rig.spring_length, 2.8 if motor.aiming else 4.6, weight)
+	camera.fov = lerpf(camera.fov, 58.0 if motor.aiming else 72.0, weight)
+	var shake := _recoil * (0.006 if motor.aiming else 0.012)
+	camera.position = Vector3(sin(_shake_time * 1.7) * shake, cos(_shake_time) * shake, 0.0)

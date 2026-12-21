@@ -32,7 +32,11 @@ var local_pitch: float = 0.0
 var local_move: Vector2 = Vector2.ZERO
 var local_firing: bool = false
 var local_reload: bool = false
+var local_action_flags: int = 0
 var reload_pulse: float = 0.0
+var _action_sequence: int = 0
+var _pending_actions: Array[Dictionary] = []
+var _automation_previous_edges: int = 0
 var input_sequence: int = 0
 var input_accumulator: float = 0.0
 var snapshot_accumulator: float = 0.0
@@ -57,6 +61,7 @@ func _ready() -> void:
 	hud.leave_requested.connect(func() -> void: leave_requested.emit())
 	hud.rematch_requested.connect(_on_rematch)
 	hud.resume_requested.connect(_capture_mouse)
+	hud.input_cleared.connect(_on_input_cleared)
 	if not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	match GameConfig.session_mode:
@@ -146,11 +151,26 @@ func _on_connection_failed() -> void:
 func _on_server_disconnected() -> void:
 	_fail("HOST DISCONNECTED")
 
+func _on_input_cleared() -> void:
+	local_move = Vector2.ZERO
+	local_firing = false
+	local_reload = false
+	local_action_flags = 0
+	reload_pulse = 0.0
+	_pending_actions.clear()
+
 func _fail(message: String) -> void:
 	if _connection_lost:
 		return
 	_connection_lost = true
 	status_text = message
+	if is_instance_valid(hud):
+		hud.clear_input()
+	local_move = Vector2.ZERO
+	local_firing = false
+	local_reload = false
+	local_action_flags = 0
+	_pending_actions.clear()
 	GameConfig.last_error = message
 	fatal_error.emit(message)
 
@@ -235,14 +255,15 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 		if id == local_id:
 			if not has_local_snapshot:
 				node.teleport(state.position, state.yaw, state.pitch)
+				node.apply_motor_state(state.motor_flags, state.slide_remaining, state.slide_cooldown)
 				local_yaw = state.yaw
 				local_pitch = state.pitch
 				has_local_snapshot = true
 			else:
 				var distance := node.global_position.distance_to(state.position)
 				if distance > 2.0:
-					node.global_position = state.position
-					node.velocity = Vector3.ZERO
+					node.teleport(state.position, state.yaw, state.pitch)
+					node.apply_motor_state(state.motor_flags, state.slide_remaining, state.slide_cooldown)
 				elif distance > 0.015:
 					node.global_position = node.global_position.lerp(state.position, clampf(distance * 0.12, 0.025, 0.18))
 			node.network_interpolation = false
@@ -310,15 +331,23 @@ func _physics_client(delta: float) -> void:
 	if node != null and state != null:
 		node.set_aim(local_yaw, local_pitch)
 		var can_move := client_phase == Rules.Phase.PLAYING and state.alive and not hud.is_menu_open()
-		node.move_with_input(local_move, local_yaw, delta, can_move)
+		node.move_with_input(local_move, local_yaw, delta, can_move, packet)
 	if local_id <= 0 or not multiplayer.has_multiplayer_peer():
 		return
 	input_accumulator += delta
 	if input_accumulator >= 1.0 / Protocol.INPUT_HZ:
 		input_accumulator = 0.0
-		packet["seq"] = input_sequence
+		var wire_packet := packet.duplicate(true)
+		if not _pending_actions.is_empty():
+			var action: Dictionary = _pending_actions.pop_front()
+			wire_packet["edges"] = action["edges"]
+			wire_packet["action"] = action["action"]
+		else:
+			wire_packet["edges"] = 0
+			wire_packet["action"] = 0
+		wire_packet["seq"] = input_sequence
 		input_sequence += 1
-		rpc_id(1, "submit_input", packet)
+		rpc_id(1, "submit_input", wire_packet)
 
 func _sample_local_input(delta: float) -> Dictionary:
 	var look := hud.consume_look()
@@ -334,30 +363,80 @@ func _sample_local_input(delta: float) -> Dictionary:
 	else:
 		reload_pulse = maxf(0.0, reload_pulse - delta)
 	local_reload = reload_now or reload_pulse > 0.0
+	local_action_flags = 0
+	if hud.is_action_held(Protocol.ACTION_SPRINT) or Input.is_action_pressed("sprint"):
+		local_action_flags |= Protocol.ACTION_SPRINT
+	if hud.is_action_held(Protocol.ACTION_CROUCH) or Input.is_action_pressed("crouch"):
+		local_action_flags |= Protocol.ACTION_CROUCH
+	if hud.is_action_held(Protocol.ACTION_AIM) or Input.is_action_pressed("aim"):
+		local_action_flags |= Protocol.ACTION_AIM
+	var edge_flags := hud.consume_action_edges()
+	if Input.is_action_just_pressed("jump"):
+		edge_flags |= Protocol.ACTION_JUMP
+	if Input.is_action_just_pressed("slide"):
+		edge_flags |= Protocol.ACTION_SLIDE
+	if Input.is_action_just_pressed("switch"):
+		edge_flags |= Protocol.ACTION_SWITCH
 	if hud.is_menu_open():
 		local_move = Vector2.ZERO
 		local_firing = false
 		local_reload = false
+		local_action_flags = 0
+		edge_flags = 0
 	if automation_enabled:
 		local_move = Vector2(float(automation_input.get("x", 0.0)), float(automation_input.get("y", 0.0))).limit_length(1.0)
 		local_yaw = wrapf(float(automation_input.get("yaw", local_yaw)), -PI, PI)
 		local_pitch = clampf(float(automation_input.get("pitch", local_pitch)), Protocol.MIN_PITCH, Protocol.MAX_PITCH)
 		local_firing = bool(automation_input.get("fire", false))
 		local_reload = bool(automation_input.get("reload", false))
-	return Protocol.make_input(0, local_move, local_yaw, local_pitch, local_firing, local_reload)
+		local_action_flags = 0
+		if bool(automation_input.get("sprint", false)):
+			local_action_flags |= Protocol.ACTION_SPRINT
+		if bool(automation_input.get("crouch", false)):
+			local_action_flags |= Protocol.ACTION_CROUCH
+		if bool(automation_input.get("aim", false)):
+			local_action_flags |= Protocol.ACTION_AIM
+		var requested_edges := 0
+		if bool(automation_input.get("jump", false)):
+			requested_edges |= Protocol.ACTION_JUMP
+		if bool(automation_input.get("slide", false)):
+			requested_edges |= Protocol.ACTION_SLIDE
+		if bool(automation_input.get("switch", false)):
+			requested_edges |= Protocol.ACTION_SWITCH
+		edge_flags = requested_edges & ~_automation_previous_edges
+		_automation_previous_edges = requested_edges
+	else:
+		_automation_previous_edges = 0
+	if edge_flags != 0:
+		_action_sequence += 1
+		if not is_authority:
+			_pending_actions.append({"edges": edge_flags, "action": _action_sequence})
+			if _pending_actions.size() > 16:
+				_pending_actions.pop_front()
+	return Protocol.make_input(0, local_move, local_yaw, local_pitch, local_firing, local_reload,
+		local_action_flags, edge_flags, _action_sequence if edge_flags != 0 else 0)
 
 func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float) -> void:
 	var timed_out := not state.is_bot and state.peer_id != local_id and state.last_input_age > Protocol.INPUT_TIMEOUT
+	var motor_packet := packet.duplicate(true)
 	if packet.is_empty() or timed_out:
 		state.input_move = Vector2.ZERO
 		state.input_fire = false
 		state.input_reload = false
+		state.input_flags = 0
+		motor_packet = {"flags": 0, "edges": 0}
 	else:
 		state.input_move = Vector2(float(packet.get("x", 0.0)), float(packet.get("y", 0.0))).limit_length(1.0)
 		state.yaw = wrapf(float(packet.get("yaw", state.yaw)), -PI, PI)
 		state.pitch = clampf(float(packet.get("pitch", state.pitch)), Protocol.MIN_PITCH, Protocol.MAX_PITCH)
 		state.input_fire = bool(packet.get("fire", false))
 		state.input_reload = bool(packet.get("reload", false))
+		state.input_flags = int(packet.get("flags", 0)) & Protocol.HELD_ACTION_MASK
+		var action_id := int(packet.get("action", 0))
+		if action_id <= 0 or action_id <= state.last_action_id:
+			motor_packet["edges"] = 0
+		else:
+			state.last_action_id = action_id
 	var node: RiftPlayer = player_nodes.get(state.peer_id)
 	if node == null:
 		return
@@ -366,9 +445,15 @@ func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float
 	if state.peer_id == local_id and hud.is_menu_open():
 		state.input_move = Vector2.ZERO
 		state.input_fire = false
+		state.input_flags = 0
+		motor_packet["flags"] = 0
+		motor_packet["edges"] = 0
 		can_move = false
-	node.move_with_input(state.input_move, state.yaw, delta, can_move)
+	node.move_with_input(state.input_move, state.yaw, delta, can_move, motor_packet)
 	state.position = node.global_position
+	state.motor_flags = node.motor_flags
+	state.slide_remaining = node.motor.slide_remaining
+	state.slide_cooldown = node.motor.slide_cooldown
 	if state.input_reload:
 		rules.request_reload(state)
 	state.input_reload = false
@@ -403,7 +488,7 @@ func _authoritative_fire(id: int) -> void:
 	var shot := {
 		"type": "shot",
 		"attacker": id,
-		"origin": node.get_muzzle_position(),
+		"origin": node.get_visual_muzzle_position(),
 		"end": endpoint,
 		"target": target_id,
 	}
@@ -551,8 +636,8 @@ func _ensure_player_node(id: int, state: PlayerState) -> RiftPlayer:
 	node.name = "Player%d" % id
 	players_root.add_child(node)
 	node.teleport(state.position, state.yaw, state.pitch)
-	node.set_state_visual(state)
 	node.network_interpolation = not is_authority and not local
+	node.set_state_visual(state)
 	player_nodes[id] = node
 	return node
 
@@ -644,6 +729,10 @@ func set_automation_input(packet: Dictionary) -> void:
 func clear_automation() -> void:
 	automation_enabled = false
 	automation_input.clear()
+	_automation_previous_edges = 0
 
 func _exit_tree() -> void:
+	_pending_actions.clear()
+	if is_instance_valid(hud):
+		hud.clear_input()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

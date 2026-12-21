@@ -6,6 +6,7 @@ signal leave_requested
 signal rematch_requested
 signal resume_requested
 signal menu_opened
+signal input_cleared
 
 const Protocol = preload("res://scripts/core/protocol.gd")
 const Rules = preload("res://scripts/core/match_rules.gd")
@@ -13,6 +14,7 @@ const CYAN := Color("20e3d4")
 const ORANGE := Color("ff5b55")
 const TEXT := Color("d9fbff")
 const MUTED := Color("7894b8")
+const ACTION_BUTTONS: Array[StringName] = [&"reload", &"jump", &"sprint", &"crouch", &"slide", &"aim", &"switch"]
 
 var touch_visible: bool = true
 var controls_enabled: bool = true
@@ -21,6 +23,8 @@ var look_sensitivity: float = 0.0045
 var _move_touch: int = -1
 var _look_touch: int = -1
 var _fire_touch: int = -1
+var _action_touches: Dictionary = {}
+var _pending_action_edges: int = 0
 var _move_origin: Vector2 = Vector2.ZERO
 var _move_current: Vector2 = Vector2.ZERO
 var _look_last: Vector2 = Vector2.ZERO
@@ -46,6 +50,7 @@ var killfeed_label: Label
 var move_label: Label
 var fire_label: Label
 var reload_label: Label
+var action_labels: Dictionary = {}
 var damage_flash: ColorRect
 var pause_button: Button
 var menu_overlay: ColorRect
@@ -66,6 +71,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_visible = DisplayServer.is_touchscreen_available() or OS.has_feature("android")
+	look_sensitivity = 0.0045 * GameConfig.look_sensitivity
 	_build_hud()
 	resized.connect(_layout)
 	resized.connect(queue_redraw)
@@ -145,6 +151,13 @@ func _build_hud() -> void:
 	reload_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	reload_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(reload_label)
+	action_labels[&"reload"] = reload_label
+	for action in [&"jump", &"sprint", &"crouch", &"slide", &"aim", &"switch"]:
+		var label := _label(str(action).to_upper(), 11, TEXT)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(label)
+		action_labels[action] = label
 
 	pause_button = Button.new()
 	pause_button.text = "II"
@@ -173,6 +186,19 @@ func _build_menu_overlay() -> void:
 	box.add_theme_constant_override("separation", 18)
 	box.add_child(_label("TACTICAL MENU", 28, CYAN))
 	box.add_child(_label("LAN simulation continues while this menu is open.", 15, MUTED))
+	box.add_child(_label("LOOK SENSITIVITY  ·  WASD / JUMP J / SPRINT SHIFT / CROUCH C / SLIDE V / AIM Q", 12, MUTED))
+	var sensitivity := HSlider.new()
+	sensitivity.min_value = 0.5
+	sensitivity.max_value = 2.0
+	sensitivity.step = 0.05
+	sensitivity.value = GameConfig.look_sensitivity
+	sensitivity.custom_minimum_size.y = 32
+	sensitivity.value_changed.connect(func(value: float) -> void:
+		GameConfig.look_sensitivity = value
+		look_sensitivity = 0.0045 * value
+		GameConfig.save_settings()
+	)
+	box.add_child(sensitivity)
 	var resume := _button("RESUME", CYAN)
 	resume.pressed.connect(func() -> void:
 		set_menu_open(false)
@@ -285,27 +311,82 @@ func _layout() -> void:
 	ammo_label.size = Vector2(330, 50)
 	weapon_label.position = Vector2(size.x - 380, size.y - 208)
 	weapon_label.size = Vector2(350, 30)
-	move_label.position = Vector2(72, size.y - 48)
-	move_label.size = Vector2(120, 30)
-	fire_label.position = _fire_center() - Vector2(70, 18)
-	fire_label.size = Vector2(140, 36)
-	reload_label.position = _reload_center() - Vector2(58, 10)
-	reload_label.size = Vector2(116, 20)
+	var scale := _ui_scale()
+	move_label.position = _move_center() - Vector2(60, 12) * scale
+	move_label.size = Vector2(120, 30) * scale
+	fire_label.position = _fire_center() - Vector2(70, 18) * scale
+	fire_label.size = Vector2(140, 36) * scale
+	for action in ACTION_BUTTONS:
+		var label: Label = action_labels[action]
+		label.position = _action_center(action) - Vector2(58, 10) * scale
+		label.size = Vector2(116, 20) * scale
 	pause_button.position = Vector2(size.x - 76, 18)
 	pause_button.size = Vector2(52, 44)
 	move_label.visible = touch_visible
 	fire_label.visible = touch_visible
-	reload_label.visible = touch_visible
+	for label in action_labels.values():
+		label.visible = touch_visible
 	queue_redraw()
 
+func _ui_scale() -> float:
+	return clampf(minf(size.x / 1280.0, size.y / 720.0), 0.5, 1.0)
+
 func _move_center() -> Vector2:
-	return _move_origin if _move_touch >= 0 else Vector2(132, size.y - 132)
+	var scale := _ui_scale()
+	return _move_origin if _move_touch >= 0 else Vector2(132.0 * scale, size.y - 132.0 * scale)
 
 func _fire_center() -> Vector2:
-	return Vector2(size.x - 116, size.y - 116)
+	var scale := _ui_scale()
+	return Vector2(size.x - 116.0 * scale, size.y - 116.0 * scale)
 
 func _reload_center() -> Vector2:
-	return Vector2(size.x - 116, size.y - 250)
+	return _action_center(&"reload")
+
+func _action_center(action: StringName) -> Vector2:
+	var scale := _ui_scale()
+	match action:
+		&"reload":
+			return Vector2(size.x - 116.0 * scale, size.y - 250.0 * scale)
+		&"jump":
+			return Vector2(size.x - 270.0 * scale, size.y - 240.0 * scale)
+		&"sprint":
+			return Vector2(size.x - 400.0 * scale, size.y - 100.0 * scale)
+		&"crouch":
+			return Vector2(size.x - 400.0 * scale, size.y - 200.0 * scale)
+		&"slide":
+			return Vector2(size.x - 520.0 * scale, size.y - 100.0 * scale)
+		&"aim":
+			return Vector2(size.x - 270.0 * scale, size.y - 116.0 * scale)
+		&"switch":
+			return Vector2(size.x - 520.0 * scale, size.y - 200.0 * scale)
+	return Vector2.ZERO
+
+func _action_radius(action: StringName) -> float:
+	var scale := _ui_scale()
+	match action:
+		&"reload":
+			return 54.0 * scale
+		&"jump", &"aim":
+			return 52.0 * scale
+		&"switch":
+			return 44.0 * scale
+	return 48.0 * scale
+
+func _action_bit(action: StringName) -> int:
+	match action:
+		&"sprint":
+			return Protocol.ACTION_SPRINT
+		&"crouch":
+			return Protocol.ACTION_CROUCH
+		&"aim":
+			return Protocol.ACTION_AIM
+		&"jump":
+			return Protocol.ACTION_JUMP
+		&"slide":
+			return Protocol.ACTION_SLIDE
+		&"switch":
+			return Protocol.ACTION_SWITCH
+	return 0
 
 func _draw() -> void:
 	if controls_enabled and _gameplay_input_allowed:
@@ -331,11 +412,17 @@ func _draw() -> void:
 			knob += (_move_current - _move_origin).limit_length(_joystick_radius)
 		draw_circle(knob, 30, Color(0.12, 0.89, 0.83, 0.30))
 		draw_arc(knob, 30, 0, TAU, 32, CYAN, 2.0, true)
+		var scale := _ui_scale()
 		var fire_color := ORANGE if is_firing() else Color("b94b52")
-		draw_circle(_fire_center(), 68, Color(fire_color, 0.38))
-		draw_arc(_fire_center(), 68, 0, TAU, 48, fire_color.lightened(0.25), 3.0, true)
-		draw_circle(_reload_center(), 43, Color(0.03, 0.08, 0.13, 0.65))
-		draw_arc(_reload_center(), 43, 0, TAU, 32, CYAN.darkened(0.15), 2.0, true)
+		draw_circle(_fire_center(), 68.0 * scale, Color(fire_color, 0.38))
+		draw_arc(_fire_center(), 68.0 * scale, 0, TAU, 48, fire_color.lightened(0.25), 3.0, true)
+		for action in ACTION_BUTTONS:
+			var center := _action_center(action)
+			var radius := _action_radius(action) * 0.82
+			var active := _action_touches.has(action)
+			var color := ORANGE if active else CYAN.darkened(0.15)
+			draw_circle(center, radius, Color(0.03, 0.08, 0.13, 0.65))
+			draw_arc(center, radius, 0, TAU, 32, color, 3.0 if active else 2.0, true)
 
 func _input(event: InputEvent) -> void:
 	if not controls_enabled:
@@ -360,14 +447,27 @@ func _handle_desktop(event: InputEvent) -> void:
 
 func _handle_touch(index: int, position: Vector2, pressed: bool) -> void:
 	if pressed:
-		if position.distance_to(_fire_center()) <= 78.0:
+		if position.distance_to(_fire_center()) <= 78.0 * _ui_scale():
 			if _fire_touch < 0:
 				_fire_touch = index
 			else:
 				return
-		elif position.distance_to(_reload_center()) <= 54.0:
-			_reload_requested = true
-		elif _move_touch < 0 and position.x < size.x * 0.46 and position.y > size.y * 0.25:
+				get_viewport().set_input_as_handled()
+				queue_redraw()
+				return
+		for action in ACTION_BUTTONS:
+			if position.distance_to(_action_center(action)) <= _action_radius(action):
+				if _action_touches.has(action):
+					return
+				_action_touches[action] = index
+				if action == &"reload":
+					_reload_requested = true
+				else:
+					_pending_action_edges |= _action_bit(action) & Protocol.EDGE_ACTION_MASK
+				get_viewport().set_input_as_handled()
+				queue_redraw()
+				return
+		if _move_touch < 0 and position.x < size.x * 0.46 and position.y > size.y * 0.25:
 			_move_touch = index
 			_move_origin = position
 			_move_current = position
@@ -384,7 +484,14 @@ func _handle_touch(index: int, position: Vector2, pressed: bool) -> void:
 		elif index == _look_touch:
 			_look_touch = -1
 		else:
-			return
+			var released := false
+			for action in _action_touches.keys():
+				if int(_action_touches[action]) == index:
+					_action_touches.erase(action)
+					released = true
+					break
+			if not released:
+				return
 	get_viewport().set_input_as_handled()
 	queue_redraw()
 
@@ -416,6 +523,38 @@ func consume_reload() -> bool:
 	var requested := _reload_requested
 	_reload_requested = false
 	return requested
+
+func is_action_held(action_flag: int) -> bool:
+	for action in ACTION_BUTTONS:
+		if _action_bit(action) == action_flag and _action_touches.has(action):
+			return true
+	return false
+
+func consume_action_edges() -> int:
+	var requested := _pending_action_edges
+	_pending_action_edges = 0
+	return requested
+
+func clear_input() -> void:
+	var had_input := _move_touch >= 0 or _look_touch >= 0 or _fire_touch >= 0 \
+		or not _action_touches.is_empty() or _mouse_firing or _reload_requested \
+		or _pending_action_edges != 0 or _look_delta != Vector2.ZERO
+	_move_touch = -1
+	_look_touch = -1
+	_fire_touch = -1
+	_action_touches.clear()
+	_mouse_firing = false
+	_reload_requested = false
+	_pending_action_edges = 0
+	_look_delta = Vector2.ZERO
+	_move_current = _move_origin
+	if had_input:
+		input_cleared.emit()
+	queue_redraw()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT:
+		clear_input()
 
 func update_state(local: PlayerState, states: Dictionary, phase: int, time_left: float, countdown: float, status: String, local_id: int) -> void:
 	if not is_instance_valid(health_bar):
@@ -475,16 +614,14 @@ func update_state(local: PlayerState, states: Dictionary, phase: int, time_left:
 func _refresh_controls() -> void:
 	controls_enabled = _gameplay_input_allowed and not _menu_visible and not _complete_visible
 	if not controls_enabled:
-		_move_touch = -1
-		_look_touch = -1
-		_fire_touch = -1
-		_mouse_firing = false
+		clear_input()
 	if is_instance_valid(pause_button):
 		pause_button.visible = not _complete_visible
 	if is_instance_valid(move_label):
 		move_label.visible = touch_visible and controls_enabled
 		fire_label.visible = touch_visible and controls_enabled
-		reload_label.visible = touch_visible and controls_enabled
+		for label in action_labels.values():
+			label.visible = touch_visible and controls_enabled
 	queue_redraw()
 
 func announce(text_value: String, duration: float = 2.0) -> void:

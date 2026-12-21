@@ -155,6 +155,11 @@ func apply_damage(target_id: int, attacker_id: int, amount: float = SHOT_DAMAGE)
 		target.deaths += 1
 		target.respawn_remaining = RESPAWN_DELAY
 		target.input_fire = false
+		target.input_reload = false
+		target.input_flags = 0
+		target.motor_flags = 0
+		target.slide_remaining = 0.0
+		target.slide_cooldown = 0.0
 		attacker.score += 1
 		hit["killed"] = true
 		record_event({

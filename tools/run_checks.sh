@@ -8,7 +8,7 @@ cd "$ROOT"
 
 annotate_errors() {
   local log="$1"
-  grep -E 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script|^FAIL \[|^ERROR:|ASSET_SMOKE_FAIL|ASSET_SMOKE_RESULT FAIL|SCENE_FAIL|SCENE_SMOKE_RESULT FAIL|LAN_.*_FAIL|LAN_INTEGRATION_RESULT FAIL|WATCHDOG' "$log" 2>/dev/null | \
+  grep -E 'SCRIPT ERROR|Parse Error|Failed loading script|Failed to load script|^FAIL \[|^ERROR:|ASSET_SMOKE_FAIL|ASSET_SMOKE_RESULT FAIL|SCENE_FAIL|SCENE_SMOKE_RESULT FAIL|MOTOR_FAIL|MOTOR_SMOKE_RESULT FAIL|LAN_.*_FAIL|LAN_INTEGRATION_RESULT FAIL|WATCHDOG' "$log" 2>/dev/null | \
     while IFS= read -r line; do printf '::error::%s\n' "$line"; done
 }
 
@@ -42,11 +42,12 @@ run_checked import timeout 60s "$GODOT_BIN" --headless --path "$ROOT" --editor -
 run_checked asset-smoke timeout 60s "$GODOT_BIN" --headless --path "$ROOT" --script res://tests/asset_smoke.gd
 run_checked unit timeout 90s "$GODOT_BIN" --headless --path "$ROOT" --script res://tests/run_tests.gd
 run_checked scene-smoke timeout 70s "$GODOT_BIN" --headless --fixed-fps 60 --path "$ROOT" --script res://tests/scene_smoke.gd
+run_checked motor-smoke timeout 70s "$GODOT_BIN" --headless --fixed-fps 60 --path "$ROOT" --script res://tests/motor_smoke.gd
 run_checked menu-smoke timeout 30s "$GODOT_BIN" --headless --path "$ROOT" --quit-after 20
 run_checked lan-integration timeout 90s bash "$ROOT/tools/run_lan_tests.sh" "$GODOT_BIN"
 echo 'ALL_AUTOMATED_CHECKS_PASS'
 if [ "${GITHUB_ACTIONS:-false}" = 'true' ]; then
-  grep -hE '^(ASSET_VALIDATION_RESULT|ASSET_SMOKE_EVIDENCE|ASSET_SMOKE_RESULT PASS|UNIT_RESULT|SCENE_SMOKE_EVIDENCE|SCENE_SMOKE_RESULT PASS|LAN_HOST_TEST_PASS|LAN_CLIENT_TEST_PASS|LAN_INTEGRATION_RESULT PASS)' \
-    build/logs/asset-validation.log build/logs/asset-smoke.log build/logs/unit.log build/logs/scene-smoke.log build/logs/lan-host.log build/logs/lan-client.log build/logs/lan-integration.log | \
+  grep -hE '^(ASSET_VALIDATION_RESULT|ASSET_SMOKE_EVIDENCE|ASSET_SMOKE_RESULT PASS|UNIT_RESULT|SCENE_SMOKE_EVIDENCE|SCENE_SMOKE_RESULT PASS|MOTOR_SPEED|MOTOR_JUMP|MOTOR_SLIDE|MOTOR_SMOKE_RESULT|LAN_HOST_TEST_PASS|LAN_CLIENT_TEST_PASS|LAN_INTEGRATION_RESULT PASS)' \
+    build/logs/asset-validation.log build/logs/asset-smoke.log build/logs/unit.log build/logs/scene-smoke.log build/logs/motor-smoke.log build/logs/lan-host.log build/logs/lan-client.log build/logs/lan-integration.log | \
     while IFS= read -r line; do printf '::notice::%s\n' "$line"; done
 fi

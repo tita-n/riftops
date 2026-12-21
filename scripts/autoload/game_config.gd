@@ -10,6 +10,7 @@ var session_mode: SessionMode = SessionMode.SOLO
 var callsign: String = "ROOK"
 var host_address: String = "192.168.43.1"
 var port: int = Protocol.DEFAULT_PORT
+var look_sensitivity: float = 1.0
 var last_error: String = ""
 
 func _ready() -> void:
@@ -27,6 +28,13 @@ func _configure_input() -> void:
 	_add_key_action("move_right", KEY_RIGHT)
 	_add_key_action("fire", KEY_SPACE)
 	_add_key_action("reload", KEY_R)
+	_add_key_action("sprint", KEY_SHIFT)
+	_add_key_action("jump", KEY_J)
+	_add_key_action("crouch", KEY_C)
+	_add_key_action("crouch", KEY_CTRL)
+	_add_key_action("slide", KEY_V)
+	_add_key_action("aim", KEY_Q)
+	_add_key_action("switch", KEY_TAB)
 	_add_key_action("pause", KEY_ESCAPE)
 
 func _add_key_action(action: StringName, key: Key) -> void:
@@ -55,12 +63,14 @@ func load_settings() -> void:
 	callsign = Protocol.clean_callsign(str(config.get_value("player", "callsign", callsign)))
 	host_address = str(config.get_value("lan", "host_address", host_address)).strip_edges()
 	port = clampi(int(config.get_value("lan", "port", port)), 1024, 65535)
+	look_sensitivity = clampf(float(config.get_value("player", "look_sensitivity", look_sensitivity)), 0.5, 2.0)
 	if host_address.is_empty():
 		host_address = "192.168.43.1"
 
 func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("player", "callsign", callsign)
+	config.set_value("player", "look_sensitivity", look_sensitivity)
 	config.set_value("lan", "host_address", host_address)
 	config.set_value("lan", "port", port)
 	config.save(SETTINGS_PATH)

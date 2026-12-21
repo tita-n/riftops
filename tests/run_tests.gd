@@ -4,6 +4,7 @@ extends SceneTree
 const Protocol = preload("res://scripts/core/protocol.gd")
 const Rules = preload("res://scripts/core/match_rules.gd")
 const PlayerStateScript = preload("res://scripts/core/player_state.gd")
+const Motor = preload("res://scripts/game/character_motor.gd")
 
 var passed: int = 0
 var failed: int = 0
@@ -22,6 +23,7 @@ func _watchdog() -> void:
 func _run() -> void:
 	started_ms = Time.get_ticks_msec()
 	_test_protocol()
+	_test_motor()
 	_test_match_flow()
 	_test_weapon()
 	_test_damage_and_respawn()
@@ -79,6 +81,77 @@ func _test_protocol() -> void:
 	equal(packet["seq"], 0, "negative sequence canonicalised")
 	approx(packet["pitch"], Protocol.MAX_PITCH, "pitch clamped")
 	check(absf(float(packet["yaw"])) <= PI, "yaw wrapped")
+	packet = Protocol.make_input(8, Vector2.ONE, 0.0, 0.0, false, false,
+		Protocol.ACTION_SPRINT | Protocol.ACTION_AIM, Protocol.ACTION_JUMP, 9)
+	check(Protocol.valid_input(packet), "held and edge action flags accepted")
+	equal(Protocol.sanitize_input(packet)["action"], 9, "action edge identity round-trip")
+	packet["flags"] = Protocol.ACTION_JUMP
+	check(not Protocol.valid_input(packet), "edge-only bit rejected from held flags")
+	packet = Protocol.make_input(8, Vector2.ZERO, 0.0, 0.0, false, false, 0, Protocol.ACTION_JUMP, 0)
+	check(not Protocol.valid_input(packet), "edge without identity rejected")
+	packet["action"] = 4
+	packet["edges"] = Protocol.ACTION_SPRINT
+	check(not Protocol.valid_input(packet), "held-only bit rejected from edge flags")
+
+func _test_motor() -> void:
+	current_test = "motor"
+	var dt := 1.0 / 60.0
+	var motor := Motor.new()
+	var velocity := Vector3.ZERO
+	for index in range(60):
+		velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, 0, 0)
+	approx(Vector2(velocity.x, velocity.z).length(), Motor.NORMAL_SPEED, "normal movement reaches 4.5 m/s", 0.01)
+	motor.reset()
+	velocity = Vector3.ZERO
+	for index in range(60):
+		velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, Protocol.ACTION_SPRINT, 0)
+	approx(Vector2(velocity.x, velocity.z).length(), Motor.SPRINT_SPEED, "sprint reaches 6.8 m/s", 0.01)
+	check(motor.sprinting, "sprint state is driven")
+	motor.reset()
+	velocity = Vector3.ZERO
+	for index in range(60):
+		velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, Protocol.ACTION_SPRINT | Protocol.ACTION_AIM, 0)
+	approx(Vector2(velocity.x, velocity.z).length(), Motor.AIM_SPEED, "aim overrides sprint at 3.0 m/s", 0.01)
+	check(motor.aiming, "aim state is driven")
+	motor.reset()
+	velocity = Vector3.ZERO
+	for index in range(60):
+		velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, Protocol.ACTION_CROUCH, 0)
+	approx(Vector2(velocity.x, velocity.z).length(), Motor.CROUCH_SPEED, "crouch reaches 2.3 m/s", 0.01)
+	check(motor.crouching, "crouch state is driven")
+	velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, 0, 0, false)
+	check(motor.crouching, "low ceiling prevents standing")
+	velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, 0, 0, true)
+	check(not motor.crouching, "clear ceiling permits standing")
+	motor.reset()
+	velocity = motor.plan(Vector3.ZERO, Vector3.ZERO, true, dt, true, 0, Protocol.ACTION_JUMP)
+	check(velocity.y > 6.0, "jump applies responsive upward impulse")
+	var height := velocity.y * dt
+	for index in range(120):
+		velocity = motor.plan(Vector3.ZERO, velocity, false, dt, true, 0, 0)
+		height += velocity.y * dt
+		if velocity.y <= 0.0:
+			break
+	approx(height, Motor.JUMP_HEIGHT, "ballistic jump reaches approximately 1.1 m", 0.08)
+	velocity = motor.plan(Vector3.FORWARD, Vector3(4.5, 0, 0), false, dt, true, 0, 0)
+	check(velocity.z < 0.0 and velocity.y < 0.0, "air control steers while gravity remains active")
+	motor.reset()
+	velocity = motor.plan(Vector3.FORWARD, Vector3.ZERO, true, dt, true, Protocol.ACTION_SPRINT, Protocol.ACTION_SLIDE)
+	approx(Vector2(velocity.x, velocity.z).length(), Motor.SLIDE_INITIAL_SPEED, "slide starts at 8.0 m/s", 0.01)
+	check(motor.sliding and motor.crouching, "slide enters low collision stance")
+	var slide_steps := 1
+	while motor.sliding and slide_steps < 60:
+		velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, Protocol.ACTION_SPRINT, 0)
+		slide_steps += 1
+	approx(slide_steps * dt, Motor.SLIDE_DURATION, "slide lasts approximately 0.65 s", 0.025)
+	approx(motor.slide_cooldown, Motor.SLIDE_COOLDOWN, "slide starts 1.25 s post-slide cooldown", 0.001)
+	velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, Protocol.ACTION_SPRINT, Protocol.ACTION_SLIDE)
+	check(not motor.sliding, "slide cannot restart during cooldown")
+	for index in range(75):
+		velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, Protocol.ACTION_SPRINT, 0)
+	approx(motor.slide_cooldown, 0.0, "slide cooldown expires", 0.001)
+	velocity = motor.plan(Vector3.FORWARD, velocity, true, dt, true, Protocol.ACTION_SPRINT, Protocol.ACTION_SLIDE)
+	check(motor.sliding, "slide can restart after cooldown")
 
 func _make_rules() -> MatchRules:
 	var rules := Rules.new()
@@ -208,6 +281,9 @@ func _test_snapshot() -> void:
 	original.alive = false
 	original.respawn_remaining = 1.25
 	original.yaw = 0.75
+	original.motor_flags = Motor.STATE_SPRINTING | Motor.STATE_AIRBORNE
+	original.slide_remaining = 0.4
+	original.slide_cooldown = 0.8
 	var mirrored := PlayerStateScript.new(2)
 	mirrored.apply_snapshot(original.to_snapshot())
 	equal(mirrored.callsign, "BRAVO", "snapshot callsign round-trip")
@@ -218,6 +294,12 @@ func _test_snapshot() -> void:
 	equal(mirrored.deaths, 2, "snapshot deaths round-trip")
 	check(not mirrored.alive, "snapshot alive flag round-trip")
 	approx(mirrored.respawn_remaining, 1.25, "snapshot respawn timer round-trip")
+	equal(mirrored.motor_flags, original.motor_flags, "snapshot motor flags round-trip")
+	approx(mirrored.slide_remaining, 0.4, "snapshot slide timer round-trip")
+	approx(mirrored.slide_cooldown, 0.8, "snapshot cooldown round-trip")
+	var legacy := PlayerStateScript.new(2)
+	legacy.apply_snapshot({"n": "OLD", "p": Vector3.ZERO})
+	equal(legacy.motor_flags, 0, "legacy snapshot defaults to neutral motor flags")
 
 func _test_resources() -> void:
 	current_test = "resources"
@@ -232,6 +314,7 @@ func _test_resources() -> void:
 		"res://scripts/main.gd",
 		"res://scripts/game/game.gd",
 		"res://scripts/game/player.gd",
+		"res://scripts/game/character_motor.gd",
 		"res://scripts/game/arena.gd",
 		"res://scripts/game/effects.gd",
 		"res://scripts/ui/main_menu.gd",
@@ -276,6 +359,34 @@ func _test_multi_touch() -> void:
 	_touch(hud, 7, Vector2(1164, 470), false)
 	equal(hud.get_move_input(), Vector2.ZERO, "touch release stops movement")
 	check(not hud.is_firing(), "touch release stops firing")
+	_touch(hud, 9, hud._action_center(&"sprint"), true)
+	_touch(hud, 10, hud._action_center(&"crouch"), true)
+	_touch(hud, 11, hud._action_center(&"aim"), true)
+	_touch(hud, 12, hud._action_center(&"jump"), true)
+	_touch(hud, 13, hud._action_center(&"slide"), true)
+	_touch(hud, 14, hud._action_center(&"switch"), true)
+	check(hud.is_action_held(Protocol.ACTION_SPRINT), "independent sprint touch is held")
+	check(hud.is_action_held(Protocol.ACTION_CROUCH), "independent crouch touch is held")
+	check(hud.is_action_held(Protocol.ACTION_AIM), "independent aim touch is held")
+	equal(hud.consume_action_edges(), Protocol.ACTION_JUMP | Protocol.ACTION_SLIDE | Protocol.ACTION_SWITCH, "jump slide and switch edges are independent")
+	equal(hud.consume_action_edges(), 0, "action edges clear after consumption")
+	_touch(hud, 15, hud._action_center(&"jump"), true)
+	_touch(hud, 15, hud._action_center(&"jump"), false)
+	_touch(hud, 12, hud._action_center(&"jump"), false)
+	_touch(hud, 9, hud._action_center(&"sprint"), false)
+	_touch(hud, 10, hud._action_center(&"crouch"), false)
+	_touch(hud, 11, hud._action_center(&"aim"), false)
+	_touch(hud, 13, hud._action_center(&"slide"), false)
+	_touch(hud, 14, hud._action_center(&"switch"), false)
+	check(not hud.is_action_held(Protocol.ACTION_SPRINT) and not hud.is_action_held(Protocol.ACTION_CROUCH) and not hud.is_action_held(Protocol.ACTION_AIM), "action release clears held stance flags")
+	_touch(hud, 20, Vector2(140, 560), true)
+	_touch(hud, 21, hud._fire_center(), true)
+	_touch(hud, 22, hud._action_center(&"sprint"), true)
+	_touch(hud, 23, hud._action_center(&"jump"), true)
+	hud._notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	equal(hud.get_move_input(), Vector2.ZERO, "focus loss clears movement touch")
+	check(not hud.is_firing() and not hud.is_action_held(Protocol.ACTION_SPRINT), "focus loss clears fire and held actions")
+	equal(hud.consume_action_edges(), 0, "focus loss clears queued action edges")
 	hud.queue_free()
 	await process_frame
 
