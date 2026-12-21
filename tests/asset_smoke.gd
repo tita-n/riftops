@@ -110,6 +110,9 @@ func _run() -> void:
 		_check(presentation.current_clip == "fire", variant + " shot feedback selects fire clip")
 		presentation.play_reload()
 		_check(presentation.current_clip == "reload", variant + " reload feedback selects reload clip")
+		# Measure the authored mid-reload pose without a nearly-zero-weight blend
+		# from the preceding fire pose; real playback completes this blend in 0.08 s.
+		presentation.play_clip("reload", 0.0, true)
 		if presentation.animation_player != null:
 			presentation.animation_player.seek(0.55, true)
 		await process_frame
