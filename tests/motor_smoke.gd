@@ -9,6 +9,7 @@ const DT: float = 1.0 / 60.0
 
 var game: Variant
 var failures: int = 0
+var evidence: Dictionary = {}
 
 func _initialize() -> void:
 	create_timer(60.0).timeout.connect(_watchdog)
@@ -39,6 +40,10 @@ func _run() -> void:
 	await _measure_jump()
 	await _measure_slide()
 	await _measure_ceiling()
+	print("MOTOR_SMOKE_EVIDENCE run=%s sprint=%s aim=%s crouch=%s jump_m=%s slide_initial_duration_cooldown=%s ceiling=%s result=%s failures=%d" % [
+		evidence.get("run", "missing"), evidence.get("sprint", "missing"), evidence.get("aim", "missing"),
+		evidence.get("crouch", "missing"), evidence.get("jump", "missing"), evidence.get("slide", "missing"),
+		evidence.get("ceiling", "missing"), "PASS" if failures == 0 else "FAIL", failures])
 	print("MOTOR_SMOKE_RESULT %s failures=%d" % ["PASS" if failures == 0 else "FAIL", failures])
 	quit(0 if failures == 0 else 1)
 
@@ -89,6 +94,7 @@ func _measure_speed(flags: int, target: float, expected_clip: String) -> void:
 	_check(absf(measured - target) < 0.20, "%s measured displacement speed %.3f target %.3f %s" % [expected_clip, measured, target, context])
 	_check(absf(instantaneous - target) < 0.05, "%s instantaneous speed %.3f %s" % [expected_clip, instantaneous, context])
 	_check(node.operator_presentation.base_clip == expected_clip, "%s drives imported animation (got %s) %s" % [expected_clip, node.operator_presentation.base_clip, context])
+	evidence[expected_clip] = "%.4f/%.4f" % [measured, instantaneous]
 	print("MOTOR_SPEED clip=%s measured=%.4f instantaneous=%.4f target=%.4f" % [expected_clip, measured, instantaneous, target])
 
 func _measure_jump() -> void:
@@ -114,6 +120,7 @@ func _measure_jump() -> void:
 	var height := maximum - start_y
 	_check(height > 0.95 and height < 1.20, "real jump height %.4f m is approximately 1.1 m" % height)
 	_check(node.is_on_floor(), "real jump lands back on floor")
+	evidence["jump"] = "%.4f" % height
 	print("MOTOR_JUMP height=%.4f landed=%s" % [height, str(node.is_on_floor())])
 
 func _measure_slide() -> void:
@@ -141,9 +148,11 @@ func _measure_slide() -> void:
 	var duration := frames * DT
 	_check(duration > 0.45 and duration < 0.75, "real slide duration %.4f s" % duration)
 	_check(node.motor.slide_cooldown > 1.0, "real slide starts post-slide cooldown")
+	evidence["slide"] = "%.4f/%.4f/%.4f" % [initial_speed, duration, node.motor.slide_cooldown]
 	print("MOTOR_SLIDE initial=%.4f duration=%.4f cooldown=%.4f" % [initial_speed, duration, node.motor.slide_cooldown])
 
 func _measure_ceiling() -> void:
+	var failures_before := failures
 	var yaw := _place_local()
 	var packet := _automation(yaw, Protocol.ACTION_CROUCH, false)
 	game.set_automation_input(packet)
@@ -177,6 +186,7 @@ func _measure_ceiling() -> void:
 		await physics_frame
 	_check(not node.motor.crouching and node.can_stand(), "removing ceiling permits standing")
 	_check(is_equal_approx(capsule.height, RiftPlayer.STAND_HEIGHT), "standing restores full capsule")
+	evidence["ceiling"] = "PASS" if failures == failures_before else "FAIL"
 
 func _context(node: RiftPlayer) -> String:
 	var state: PlayerState = game.rules.players[1]

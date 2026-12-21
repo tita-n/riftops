@@ -161,6 +161,12 @@ func _run() -> void:
 	if audio != null:
 		evidence["audio_bytes"] = audio.data.size()
 		evidence["audio_seconds"] = audio.get_length()
+	var alpha: Dictionary = controller_evidence.get("alpha", {})
+	var beta: Dictionary = controller_evidence.get("beta", {})
+	print("ASSET_SMOKE_ATTACHMENTS alpha_aim=%.7f/%.7f beta_aim=%.7f/%.7f alpha_reload=%.7f beta_reload=%.7f" % [
+		float(alpha.get("aim_primary_error", 999.0)), float(alpha.get("aim_support_error", 999.0)),
+		float(beta.get("aim_primary_error", 999.0)), float(beta.get("aim_support_error", 999.0)),
+		float(alpha.get("reload_magazine_error", 999.0)), float(beta.get("reload_magazine_error", 999.0))])
 	print("ASSET_SMOKE_EVIDENCE ", JSON.stringify(evidence))
 	_finish()
 

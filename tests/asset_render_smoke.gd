@@ -148,7 +148,7 @@ func _emit_preview(image: Image, file_name: String) -> void:
 	if OS.get_environment("GITHUB_ACTIONS") != "true":
 		return
 	var encoded := Marshalls.raw_to_base64(jpeg)
-	var chunk_size := 12000
+	var chunk_size := 30000
 	var chunk_count := ceili(float(encoded.length()) / float(chunk_size))
 	var preview_id := "aim" if file_name == "asset-pipeline-render.png" else file_name.get_basename()
 	for index in range(chunk_count):

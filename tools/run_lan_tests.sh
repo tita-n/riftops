@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real two-process ENet integration test over loopback. No mocked RPC transport.
+# Real two-process ENet integration tests over loopback. No mocked RPC transport.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GODOT_BIN="${1:-godot}"
@@ -8,27 +8,49 @@ export RIFT_TEST_PORT="$PORT"
 mkdir -p "$ROOT/build/logs"
 cd "$ROOT"
 
-"$GODOT_BIN" --headless --path "$ROOT" --script res://tests/lan_host_test.gd > build/logs/lan-host.log 2>&1 &
-HOST_PID=$!
-sleep 1
-"$GODOT_BIN" --headless --path "$ROOT" --script res://tests/lan_client_test.gd > build/logs/lan-client.log 2>&1
-CLIENT_RC=$?
-if [ "$CLIENT_RC" -ne 0 ]; then
-  kill "$HOST_PID" 2>/dev/null || true
+run_pair() {
+  local host_script="$1" client_script="$2" host_log="$3" client_log="$4" host_pass="$5" client_pass="$6"
+  "$GODOT_BIN" --headless --path "$ROOT" --script "res://tests/$host_script" >"$host_log" 2>&1 &
+  local host_pid=$!
+  sleep 1
+  "$GODOT_BIN" --headless --path "$ROOT" --script "res://tests/$client_script" >"$client_log" 2>&1
+  local client_rc=$?
+  if [ "$client_rc" -ne 0 ]; then
+    kill "$host_pid" 2>/dev/null || true
+  fi
+  wait "$host_pid"
+  local host_rc=$?
+  if [ "$host_rc" -ne 0 ] || [ "$client_rc" -ne 0 ] || \
+     ! grep -q "$host_pass" "$host_log" || ! grep -q "$client_pass" "$client_log"; then
+    printf '\n--- %s ---\n' "$host_log"
+    cat "$host_log"
+    printf '\n--- %s ---\n' "$client_log"
+    cat "$client_log"
+    return 1
+  fi
+  return 0
+}
+
+if ! run_pair lan_movement_host.gd lan_movement_client.gd \
+  build/logs/lan-movement-host.log build/logs/lan-movement-client.log LAN_MOVEMENT_HOST_PASS LAN_MOVEMENT_CLIENT_PASS; then
+  echo 'LAN_MOVEMENT_INTEGRATION_RESULT FAIL'
+  exit 1
 fi
-wait "$HOST_PID"
-HOST_RC=$?
+echo 'LAN_MOVEMENT_INTEGRATION_RESULT PASS'
+sleep 0.2
 
-printf '\n--- LAN host log ---\n'
-cat build/logs/lan-host.log
-printf '\n--- LAN client log ---\n'
-cat build/logs/lan-client.log
+if ! run_pair lan_host_test.gd lan_client_test.gd \
+  build/logs/lan-host.log build/logs/lan-client.log LAN_HOST_TEST_PASS LAN_CLIENT_TEST_PASS; then
+  echo 'LAN_INTEGRATION_RESULT FAIL combat pair'
+  exit 1
+fi
 
-if [ "$HOST_RC" -eq 0 ] && [ "$CLIENT_RC" -eq 0 ] && \
+if grep -q 'LAN_MOVEMENT_HOST_PASS' build/logs/lan-movement-host.log && \
+   grep -q 'LAN_MOVEMENT_CLIENT_PASS' build/logs/lan-movement-client.log && \
    grep -q 'LAN_HOST_TEST_PASS' build/logs/lan-host.log && \
    grep -q 'LAN_CLIENT_TEST_PASS' build/logs/lan-client.log; then
   echo 'LAN_INTEGRATION_RESULT PASS'
   exit 0
 fi
-echo "LAN_INTEGRATION_RESULT FAIL host_rc=$HOST_RC client_rc=$CLIENT_RC"
+echo 'LAN_INTEGRATION_RESULT FAIL missing pass evidence'
 exit 1
