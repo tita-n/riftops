@@ -47,7 +47,7 @@ test -s build/logs/asset-pipeline-render.png
 test -s build/logs/kestrel-locomotion-render.png
 grep -q 'ASSET_RENDER_RESULT PASS' "$ASSET_LOG"
 if [ "${GITHUB_ACTIONS:-false}" = 'true' ]; then
-  grep -hE '^(RENDER_EVIDENCE|RENDER_SMOKE_RESULT PASS|ASSET_RENDER_EVIDENCE|ASSET_RENDER_RESULT PASS)' \
+  grep -hE '^(RENDER_EVIDENCE|RENDER_SMOKE_RESULT PASS|ASSET_RENDER_RESULT PASS)' \
     "$LOG" "$ASSET_LOG" | while IFS= read -r line; do printf '::notice::%s\n' "$line"; done
 fi
 echo 'RENDER_SMOKE_SHELL_RESULT PASS'

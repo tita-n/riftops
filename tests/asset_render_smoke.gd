@@ -99,7 +99,10 @@ func _run() -> void:
 		beta.animation_player.seek(0.325, true)
 	for index in range(4):
 		await process_frame
-	captured = await _capture("kestrel-locomotion-render.png")
+	# Side angle makes the -Z rifle barrel and both hand sockets legible.
+	camera.position = Vector3(5.2, 2.1, -0.6)
+	camera.look_at(Vector3(0.0, 1.0, 0.0))
+	captured = await _capture("kestrel-locomotion-render.png", true)
 	_check(captured, "imported walk and sprint poses render a nonblank frame")
 	_finish()
 

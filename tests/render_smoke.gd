@@ -79,7 +79,32 @@ func _capture(file_name: String) -> bool:
 	if colors.size() < 12:
 		printerr("RENDER_FAIL frame appears blank or uniform: " + file_name)
 		return false
+	if file_name == "solo-combat-render.png":
+		_emit_preview(image)
 	return true
+
+func _emit_preview(image: Image) -> void:
+	# Development-only review transport for sandboxes where Azure downloads EOF.
+	var preview := image.duplicate() as Image
+	preview.resize(960, 540, Image.INTERPOLATE_BILINEAR)
+	var jpeg := preview.save_jpg_to_buffer(0.75)
+	_check(not jpeg.is_empty(), "game review preview JPEG encoding succeeds")
+	if jpeg.is_empty():
+		return
+	var path := ProjectSettings.globalize_path("res://build/logs/solo-combat-preview.jpg")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.store_buffer(jpeg)
+		file.close()
+	if OS.get_environment("GITHUB_ACTIONS") != "true":
+		return
+	var encoded := Marshalls.raw_to_base64(jpeg)
+	var chunk_size := 30000
+	var chunk_count := ceili(float(encoded.length()) / float(chunk_size))
+	for index in range(chunk_count):
+		var data := encoded.substr(index * chunk_size, chunk_size)
+		print("::notice::RIFT-GAME-PREVIEW id=combat chunk=%d/%d encoding=jpeg-base64 data=%s" % [index + 1, chunk_count, data])
+	print("::notice::GAME_RENDER_PREVIEW id=combat bytes=%d chunks=%d width=960 height=540" % [jpeg.size(), chunk_count])
 
 func _arrange_clear_lane() -> void:
 	var first: PlayerState = game.rules.players[1]
