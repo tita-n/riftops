@@ -207,7 +207,7 @@ func _test_weapon_definitions() -> void:
 	equal(Catalog.identifiers().size(), 3, "catalog contains exactly three offline definitions")
 	for weapon_id in expected:
 		check(Catalog.has_weapon(weapon_id), "catalog contains %s" % weapon_id)
-		var definition := Catalog.get_definition(weapon_id)
+		var definition: RiftWeaponDefinition = Catalog.get_definition(weapon_id)
 		var values: Array = expected[weapon_id]
 		check(definition != null, "%s definition loads" % weapon_id)
 		if definition == null:
