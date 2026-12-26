@@ -202,8 +202,20 @@ func _measure_camera() -> void:
 	_check(node.camera_rig.position.x > 0.75, "aim camera moves to shoulder offset %.3f" % node.camera_rig.position.x)
 	_check(absf(node.camera_rig.spring_length - 2.8) < 0.08, "aim camera shortens spring to %.3f" % node.camera_rig.spring_length)
 	_check(absf(node.camera.fov - 58.0) < 0.2, "aim camera narrows FOV to %.3f" % node.camera.fov)
-	# Face north with the south wall directly behind the third-person spring.
+	# An unobstructed arm must actually extend its nested camera, not merely
+	# report a spring length while per-frame shake resets the camera to its origin.
 	var state: PlayerState = game.rules.players[1]
+	state.position = Vector3(9, 0.05, 4)
+	state.yaw = 0.0
+	state.pitch = 0.0
+	game._sync_authority_nodes(true)
+	game.set_automation_input(_automation(0.0, 0, false))
+	for index in range(20):
+		await physics_frame
+	var open_distance := node.camera.global_position.distance_to(node.camera_rig.global_position)
+	_check(node.camera_rig.get_hit_length() > 4.0 and open_distance > 3.5,
+		"open SpringArm extends camera distance=%.4f hit=%.4f" % [open_distance, node.camera_rig.get_hit_length()])
+	# Face north with the south wall directly behind the third-person spring.
 	state.position = Vector3(0, 0.05, 17)
 	state.yaw = 0.0
 	state.pitch = 0.0
@@ -213,6 +225,9 @@ func _measure_camera() -> void:
 		await physics_frame
 	_check(node.camera.global_position.z < 17.95, "SpringArm wall collision keeps camera at z=%.4f" % node.camera.global_position.z)
 	_check(node.camera_rig.get_hit_length() < 4.5, "SpringArm reports shortened wall hit length %.4f" % node.camera_rig.get_hit_length())
+	var wall_distance := node.camera.global_position.distance_to(node.camera_rig.global_position)
+	_check(wall_distance > 0.25 and wall_distance < 4.5,
+		"wall-shortened SpringArm retains positive camera distance=%.4f" % wall_distance)
 	evidence["camera"] = "PASS" if failures == failures_before else "FAIL"
 
 func _context(node: RiftPlayer) -> String:

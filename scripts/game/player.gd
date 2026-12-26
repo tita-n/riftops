@@ -29,6 +29,7 @@ var muzzle: Marker3D
 var muzzle_flash: MeshInstance3D
 var operator_presentation: RiftOperatorPresentation
 var camera_rig: SpringArm3D
+var camera_motion: Node3D
 var camera: Camera3D
 var name_label: Label3D
 var shield: MeshInstance3D
@@ -145,13 +146,18 @@ func _build_camera() -> void:
 	camera_rig.margin = 0.22
 	camera_rig.collision_mask = 1
 	add_child(camera_rig)
+	# SpringArm positions its direct children. Keep shake on a nested camera so
+	# writing a local shake offset cannot reset the arm's collision-driven Z.
+	camera_motion = Node3D.new()
+	camera_motion.name = "CameraMotion"
+	camera_rig.add_child(camera_motion)
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.fov = 72.0
 	camera.near = 0.08
 	camera.far = 140.0
 	camera.current = is_local
-	camera_rig.add_child(camera)
+	camera_motion.add_child(camera)
 
 func _material(color: Color, metallic: float, roughness: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()

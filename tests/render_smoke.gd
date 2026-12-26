@@ -124,8 +124,8 @@ func _emit_preview(image: Image) -> void:
 	if game != null:
 		var local_node: RiftPlayer = game.player_nodes.get(game.local_id)
 		if local_node != null and is_instance_valid(local_node.camera):
-			diagnostics = " local=%s camera=%s spring=%.3f hit=%.3f muzzle=%s shot_origin=%s shot_end=%s" % [
-				local_node.global_position, local_node.camera.global_position,
+			diagnostics = " local=%s camera=%s motion=%s spring=%.3f hit=%.3f muzzle=%s shot_origin=%s shot_end=%s" % [
+				local_node.global_position, local_node.camera.global_position, local_node.camera_motion.position,
 				local_node.camera_rig.spring_length, local_node.camera_rig.get_hit_length(),
 				local_node.get_visual_muzzle_position(), review_shot_origin, review_shot_end,
 			]
