@@ -69,7 +69,10 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y xvfb xauth
           fi
-          bash tools/run_render_smoke.sh godot
+          bash tools/run_render_smoke.sh godot game
+
+      - name: Render Kestrel side-angle review with Compatibility renderer
+        run: bash tools/run_render_smoke.sh godot asset
 
       - name: Upload test evidence even after failure
         if: always()

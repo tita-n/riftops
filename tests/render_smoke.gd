@@ -85,26 +85,34 @@ func _capture(file_name: String) -> bool:
 
 func _emit_preview(image: Image) -> void:
 	# Development-only review transport for sandboxes where Azure downloads EOF.
+	# Full-resolution WebP and sub-4096 annotations avoid truncated evidence.
 	var preview := image.duplicate() as Image
 	preview.resize(960, 540, Image.INTERPOLATE_BILINEAR)
-	var jpeg := preview.save_jpg_to_buffer(0.75)
-	_check(not jpeg.is_empty(), "game review preview JPEG encoding succeeds")
-	if jpeg.is_empty():
+	var quality := 0.55
+	var payload := preview.save_webp_to_buffer(true, quality)
+	while payload.size() > 21000 and quality > 0.20:
+		quality = maxf(0.20, quality - 0.05)
+		payload = preview.save_webp_to_buffer(true, quality)
+	_check(not payload.is_empty(), "game review preview WebP encoding succeeds")
+	if payload.is_empty():
 		return
-	var path := ProjectSettings.globalize_path("res://build/logs/solo-combat-preview.jpg")
+	var path := ProjectSettings.globalize_path("res://build/logs/solo-combat-preview.webp")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file != null:
-		file.store_buffer(jpeg)
+		file.store_buffer(payload)
 		file.close()
 	if OS.get_environment("GITHUB_ACTIONS") != "true":
 		return
-	var encoded := Marshalls.raw_to_base64(jpeg)
-	var chunk_size := 30000
+	var encoded := Marshalls.raw_to_base64(payload)
+	_check(encoded.length() <= 28000, "game review preview fits eight annotation chunks")
+	if encoded.length() > 28000:
+		return
+	var chunk_size := 3500
 	var chunk_count := ceili(float(encoded.length()) / float(chunk_size))
 	for index in range(chunk_count):
 		var data := encoded.substr(index * chunk_size, chunk_size)
-		print("::notice::RIFT-GAME-PREVIEW id=combat chunk=%d/%d encoding=jpeg-base64 data=%s" % [index + 1, chunk_count, data])
-	print("::notice::GAME_RENDER_PREVIEW id=combat bytes=%d chunks=%d width=960 height=540" % [jpeg.size(), chunk_count])
+		print("::notice::RIFT-GAME-PREVIEW id=combat chunk=%d/%d encoding=webp-base64 data=%s" % [index + 1, chunk_count, data])
+	print("::notice::GAME_RENDER_PREVIEW id=combat bytes=%d chunks=%d width=960 height=540 encoding=webp quality=%.2f" % [payload.size(), chunk_count, quality])
 
 func _arrange_clear_lane() -> void:
 	var first: PlayerState = game.rules.players[1]

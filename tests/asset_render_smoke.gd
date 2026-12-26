@@ -90,7 +90,7 @@ func _run() -> void:
 	camera.current = true
 	for index in range(10):
 		await process_frame
-	var captured := await _capture("asset-pipeline-render.png", true)
+	var captured := await _capture("asset-pipeline-render.png")
 	_check(captured, "both imported skinned variants, attached weapons and crate render a nonblank frame")
 	alpha.play_clip("walk", 0.0, true)
 	beta.play_clip("sprint", 0.0, true)
@@ -135,29 +135,37 @@ func _capture(file_name: String, emit_preview: bool = false) -> bool:
 
 func _emit_preview(image: Image, file_name: String) -> void:
 	## Azure artifact downloads are unavailable in the development sandbox.
-	## Emit a small review copy as data annotations; never publish it or add it to Git.
+	## Checks annotations truncate at 4096 characters, so keep chunks below that
+	## limit and use WebP to preserve the full 960x540 review resolution.
 	var preview := image.duplicate() as Image
 	preview.resize(960, 540, Image.INTERPOLATE_BILINEAR)
-	var jpeg := preview.save_jpg_to_buffer(0.75)
-	_check(not jpeg.is_empty(), "review preview JPEG encoding succeeds")
-	if jpeg.is_empty():
+	var quality := 0.55
+	var payload := preview.save_webp_to_buffer(true, quality)
+	while payload.size() > 21000 and quality > 0.20:
+		quality = maxf(0.20, quality - 0.05)
+		payload = preview.save_webp_to_buffer(true, quality)
+	_check(not payload.is_empty(), "review preview WebP encoding succeeds")
+	if payload.is_empty():
 		return
-	var preview_path := ProjectSettings.globalize_path("res://build/logs").path_join(file_name.get_basename() + "-preview.jpg")
+	var preview_path := ProjectSettings.globalize_path("res://build/logs").path_join(file_name.get_basename() + "-preview.webp")
 	var file := FileAccess.open(preview_path, FileAccess.WRITE)
-	_check(file != null, "review preview JPEG can be written")
+	_check(file != null, "review preview WebP can be written")
 	if file != null:
-		file.store_buffer(jpeg)
+		file.store_buffer(payload)
 		file.close()
 	if OS.get_environment("GITHUB_ACTIONS") != "true":
 		return
-	var encoded := Marshalls.raw_to_base64(jpeg)
-	var chunk_size := 30000
+	var encoded := Marshalls.raw_to_base64(payload)
+	_check(encoded.length() <= 28000, "review preview fits eight annotation chunks")
+	if encoded.length() > 28000:
+		return
+	var chunk_size := 3500
 	var chunk_count := ceili(float(encoded.length()) / float(chunk_size))
-	var preview_id := "aim" if file_name == "asset-pipeline-render.png" else file_name.get_basename()
+	var preview_id := file_name.get_basename()
 	for index in range(chunk_count):
 		var data := encoded.substr(index * chunk_size, chunk_size)
-		print("::notice::RIFT-PREVIEW id=%s chunk=%d/%d encoding=jpeg-base64 data=%s" % [preview_id, index + 1, chunk_count, data])
-	print("::notice::ASSET_RENDER_PREVIEW id=%s bytes=%d chunks=%d width=960 height=540" % [preview_id, jpeg.size(), chunk_count])
+		print("::notice::RIFT-PREVIEW id=%s chunk=%d/%d encoding=webp-base64 data=%s" % [preview_id, index + 1, chunk_count, data])
+	print("::notice::ASSET_RENDER_PREVIEW id=%s bytes=%d chunks=%d width=960 height=540 encoding=webp quality=%.2f" % [preview_id, payload.size(), chunk_count, quality])
 
 func _check(condition: bool, message: String) -> void:
 	if condition:

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Real Compatibility-renderer evidence using Xvfb and Mesa software OpenGL.
+# Usage: bash tools/run_render_smoke.sh /path/to/godot [all|game|asset]
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GODOT_BIN="${1:-godot}"
+MODE="${2:-all}"
 LOG="$ROOT/build/logs/render-smoke.log"
 ASSET_LOG="$ROOT/build/logs/asset-render-smoke.log"
 mkdir -p "$ROOT/build/logs"
@@ -11,6 +13,10 @@ cd "$ROOT"
 if ! command -v xvfb-run >/dev/null 2>&1; then
   echo '::error::xvfb-run is required for render smoke (Debian/Ubuntu: sudo apt install xvfb xauth)' >&2
   exit 127
+fi
+if [[ "$MODE" != "all" && "$MODE" != "game" && "$MODE" != "asset" ]]; then
+  echo "Unknown render mode: $MODE" >&2
+  exit 2
 fi
 
 run_render() {
@@ -38,17 +44,26 @@ run_render() {
   fi
 }
 
-run_render render_smoke.gd "$LOG"
-test -s build/logs/menu-render.png
-test -s build/logs/solo-combat-render.png
-grep -q 'RENDER_SMOKE_RESULT PASS' "$LOG"
-run_render asset_render_smoke.gd "$ASSET_LOG"
-test -s build/logs/asset-pipeline-render.png
-test -s build/logs/kestrel-locomotion-render.png
-grep -q 'ASSET_RENDER_RESULT PASS' "$ASSET_LOG"
-if [ "${GITHUB_ACTIONS:-false}" = 'true' ]; then
-  grep -hE '^(RENDER_EVIDENCE|RENDER_SMOKE_RESULT PASS|ASSET_RENDER_RESULT PASS)' \
-    "$LOG" "$ASSET_LOG" | while IFS= read -r line; do printf '::notice::%s\n' "$line"; done
+evidence_logs=()
+if [[ "$MODE" == "all" || "$MODE" == "game" ]]; then
+  run_render render_smoke.gd "$LOG"
+  test -s build/logs/menu-render.png
+  test -s build/logs/solo-combat-render.png
+  grep -q 'RENDER_SMOKE_RESULT PASS' "$LOG"
+  evidence_logs+=("$LOG")
+  echo 'RENDER_SMOKE_SHELL_RESULT PASS'
 fi
-echo 'RENDER_SMOKE_SHELL_RESULT PASS'
-echo 'ASSET_RENDER_SHELL_RESULT PASS'
+if [[ "$MODE" == "all" || "$MODE" == "asset" ]]; then
+  run_render asset_render_smoke.gd "$ASSET_LOG"
+  test -s build/logs/asset-pipeline-render.png
+  test -s build/logs/kestrel-locomotion-render.png
+  grep -q 'ASSET_RENDER_RESULT PASS' "$ASSET_LOG"
+  evidence_logs+=("$ASSET_LOG")
+  echo 'ASSET_RENDER_SHELL_RESULT PASS'
+fi
+if [ "${GITHUB_ACTIONS:-false}" = 'true' ]; then
+  # Preview chunks are emitted directly by GDScript. Keep shell notices compact
+  # so each split step remains below GitHub's ten-annotation limit.
+  grep -hE '^(RENDER_SMOKE_RESULT PASS|ASSET_RENDER_RESULT PASS)' "${evidence_logs[@]}" | \
+    while IFS= read -r line; do printf '::notice::%s\n' "$line"; done
+fi
