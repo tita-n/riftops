@@ -226,7 +226,8 @@ func _measure_camera() -> void:
 	var screen_separation := absf(target_screen.x - local_screen.x)
 	_check(screen_separation > 50.0,
 		"shoulder/focus camera separates operative and target by %.2f px" % screen_separation)
-	_check(target_screen.distance_to(screen_center) < 20.0,
+	var target_error := target_screen.distance_to(screen_center)
+	_check(target_error < 20.0,
 		"camera focus places lane target near crosshair local=%s target=%s center=%s" % [local_screen, target_screen, screen_center])
 	# Face north with the south wall directly behind the third-person spring.
 	state.position = Vector3(0, 0.05, 17)
@@ -241,7 +242,8 @@ func _measure_camera() -> void:
 	var wall_distance := node.camera.global_position.distance_to(node.camera_rig.global_position)
 	_check(wall_distance > 0.25 and wall_distance < 4.5,
 		"wall-shortened SpringArm retains positive camera distance=%.4f" % wall_distance)
-	evidence["camera"] = "PASS" if failures == failures_before else "FAIL"
+	var camera_result := "PASS" if failures == failures_before else "FAIL"
+	evidence["camera"] = "%s(open=%.3f,wall=%.3f,sep=%.2f,target=%.2f)" % [camera_result, open_distance, wall_distance, screen_separation, target_error]
 
 func _context(node: RiftPlayer) -> String:
 	var state: PlayerState = game.rules.players[1]

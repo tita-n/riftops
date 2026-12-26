@@ -5,6 +5,7 @@ const Protocol = preload("res://scripts/core/protocol.gd")
 const Rules = preload("res://scripts/core/match_rules.gd")
 const PlayerStateScript = preload("res://scripts/core/player_state.gd")
 const Motor = preload("res://scripts/game/character_motor.gd")
+const ConfigScript = preload("res://scripts/autoload/game_config.gd")
 
 var passed: int = 0
 var failed: int = 0
@@ -32,6 +33,7 @@ func _run() -> void:
 	_test_resources()
 	await _test_multi_touch()
 	await _test_hud_layout()
+	await _test_connection_loss_cleanup()
 	await _test_menu_layout()
 	_write_report()
 	var elapsed := (Time.get_ticks_msec() - started_ms) / 1000.0
@@ -390,6 +392,15 @@ func _test_multi_touch() -> void:
 	equal(hud.get_move_input(), Vector2.ZERO, "focus loss clears movement touch")
 	check(not hud.is_firing() and not hud.is_action_held(Protocol.ACTION_SPRINT), "focus loss clears fire and held actions")
 	equal(hud.consume_action_edges(), 0, "focus loss clears queued action edges")
+	_touch(hud, 30, Vector2(140, 560), true)
+	_touch(hud, 31, hud._fire_center(), true)
+	_touch(hud, 32, hud._action_center(&"sprint"), true)
+	_touch(hud, 33, hud._action_center(&"jump"), true)
+	hud.set_menu_open(true)
+	equal(hud.get_move_input(), Vector2.ZERO, "pause menu clears movement touch")
+	check(not hud.is_firing() and not hud.is_action_held(Protocol.ACTION_SPRINT) and not hud.is_action_held(Protocol.ACTION_JUMP), "pause menu clears fire and held actions")
+	equal(hud.consume_action_edges(), 0, "pause menu clears queued action edges")
+	hud.set_menu_open(false)
 	var sliders := hud.menu_overlay.find_children("*", "HSlider", true, false)
 	equal(sliders.size(), 1, "tactical menu exposes one look sensitivity slider")
 	if not sliders.is_empty():
@@ -434,6 +445,47 @@ func _test_hud_layout() -> void:
 		check(viewport.encloses(move_rect) and viewport.encloses(fire_rect), prefix + " move and fire controls stay on screen")
 		approx(hud._joystick_radius, 64.0 * scale, prefix + " joystick input radius matches drawing scale")
 	hud.queue_free()
+	await process_frame
+
+func _test_connection_loss_cleanup() -> void:
+	current_test = "connection_loss_cleanup"
+	var config: Variant = root.get_node("GameConfig")
+	config.session_mode = ConfigScript.SessionMode.SOLO
+	# Exercise the real game/HUD cleanup path without claiming a physical or
+	# independent-process host-loss test; those lifecycle gates remain separate.
+	var game: Variant = load("res://scenes/game.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	game.hud.size = Vector2(1280, 720)
+	game.hud.touch_visible = true
+	game.hud._layout()
+	game.hud._gameplay_input_allowed = true
+	game.hud._refresh_controls()
+	_touch(game.hud, 40, Vector2(140, 560), true)
+	_drag(game.hud, 40, Vector2(204, 560))
+	_touch(game.hud, 41, game.hud._fire_center(), true)
+	_touch(game.hud, 42, game.hud._action_center(&"sprint"), true)
+	_touch(game.hud, 43, game.hud._action_center(&"jump"), true)
+	_touch(game.hud, 44, game.hud._reload_center(), true)
+	game.local_move = Vector2(0.25, -0.5)
+	game.local_firing = true
+	game.local_reload = true
+	game.local_action_flags = Protocol.ACTION_SPRINT | Protocol.ACTION_JUMP
+	var fatal_messages: Array[String] = []
+	game.fatal_error.connect(func(message: String) -> void: fatal_messages.append(message))
+	game._on_server_disconnected()
+	equal(game.local_move, Vector2.ZERO, "connection loss clears game movement")
+	check(not game.local_firing and not game.local_reload and game.local_action_flags == 0, "connection loss clears game fire/reload/actions")
+	equal(game.hud.get_move_input(), Vector2.ZERO, "connection loss clears HUD movement")
+	check(not game.hud.is_firing() and not game.hud.is_action_held(Protocol.ACTION_SPRINT) and not game.hud.is_action_held(Protocol.ACTION_JUMP), "connection loss clears HUD fire and held actions")
+	equal(game.hud.consume_action_edges(), 0, "connection loss clears queued action edges")
+	check(not game.hud.consume_reload(), "connection loss clears queued reload")
+	check(game._connection_lost and game.status_text == "HOST DISCONNECTED", "connection loss latches visible failure state")
+	equal(fatal_messages.size(), 1, "connection loss emits one fatal notification")
+	equal(fatal_messages[0] if not fatal_messages.is_empty() else "", "HOST DISCONNECTED", "connection loss reports host disconnect")
+	equal(config.last_error, "HOST DISCONNECTED", "connection loss records offline error state")
+	config.last_error = ""
+	game.queue_free()
 	await process_frame
 
 func _test_menu_layout() -> void:
