@@ -4,6 +4,8 @@ extends SceneTree
 const Protocol = preload("res://scripts/core/protocol.gd")
 const Rules = preload("res://scripts/core/match_rules.gd")
 const PlayerStateScript = preload("res://scripts/core/player_state.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
+const WeaponRuntime = preload("res://scripts/core/weapon_runtime.gd")
 const Motor = preload("res://scripts/game/character_motor.gd")
 const ConfigScript = preload("res://scripts/autoload/game_config.gd")
 
@@ -26,7 +28,10 @@ func _run() -> void:
 	_test_protocol()
 	_test_motor()
 	_test_match_flow()
+	_test_weapon_definitions()
 	_test_weapon()
+	_test_weapon_cadence()
+	_test_semi_automatic()
 	_test_damage_and_respawn()
 	_test_match_completion()
 	_test_snapshot()
@@ -192,28 +197,153 @@ func _test_match_flow() -> void:
 	check(rules.drain_events().size() > 0, "state transitions emit events")
 	equal(rules.events.size(), 0, "draining events clears queue")
 
+func _test_weapon_definitions() -> void:
+	current_test = "weapon_definitions"
+	var expected := {
+		&"ar7": ["AR-7", "ASSAULT RIFLE", 27.0, 650.0, 30, 2.1, true],
+		&"vx9": ["VX-9", "PULSE RIFLE", 21.0, 850.0, 32, 1.8, true],
+		&"p11": ["P-11", "SEMI-AUTO PISTOL", 29.0, 400.0, 15, 1.4, false],
+	}
+	equal(Catalog.identifiers().size(), 3, "catalog contains exactly three offline definitions")
+	for weapon_id in expected:
+		check(Catalog.has_weapon(weapon_id), "catalog contains %s" % weapon_id)
+		var definition := Catalog.get_definition(weapon_id)
+		var values: Array = expected[weapon_id]
+		check(definition != null, "%s definition loads" % weapon_id)
+		if definition == null:
+			continue
+		equal(definition.id, weapon_id, "%s stable identity" % weapon_id)
+		equal(definition.display_name, values[0], "%s display name" % weapon_id)
+		equal(definition.classification, values[1], "%s classification" % weapon_id)
+		approx(definition.damage, values[2], "%s damage" % weapon_id)
+		approx(definition.rpm, values[3], "%s RPM" % weapon_id)
+		equal(definition.magazine_size, values[4], "%s magazine capacity" % weapon_id)
+		approx(definition.reload_time, values[5], "%s reload duration" % weapon_id)
+		equal(definition.automatic, values[6], "%s fire mode" % weapon_id)
+		approx(definition.fire_interval(), 60.0 / float(values[3]), "%s interval derives from RPM" % weapon_id)
+		equal(definition.validation_error(), "", "%s definition validates" % weapon_id)
+	check(Catalog.get_definition(&"missing") == null, "unknown weapon identity is not silently defaulted")
+	var first := PlayerStateScript.new(1, "FIRST")
+	var second := PlayerStateScript.new(2, "SECOND")
+	check(first.weapon != second.weapon, "players own distinct active runtimes")
+	check(first.weapon.definition == second.weapon.definition, "players share only the immutable-by-convention definition")
+	check(first.weapon_states[&"ar7"] != first.weapon_states[&"vx9"], "one player owns distinct per-weapon runtimes")
+	check(first.weapon.try_fire(true, true), "runtime isolation setup fires")
+	equal(first.weapon.ammo, 29, "first player consumes own ammunition")
+	equal(second.weapon.ammo, 30, "second player ammunition is unchanged")
+	equal(Catalog.AR7.magazine_size, 30, "runtime fire does not mutate shared definition")
+	check(first.equip_weapon(&"p11"), "state primitive can select a known owned runtime")
+	equal(first.active_weapon_id, &"p11", "active weapon identity changes")
+	equal(first.weapon.ammo, 15, "P-11 starts with its own full magazine")
+	equal(first.weapon_states[&"ar7"].ammo, 29, "holstered AR-7 runtime preserves ammunition")
+	first.weapon.ammo = 3
+	equal(second.weapon_states[&"p11"].ammo, 15, "per-weapon state is also isolated between players")
+	check(not first.equip_weapon(&"missing"), "unknown equipment request is rejected")
+	equal(first.active_weapon_id, &"p11", "rejected equipment leaves active runtime unchanged")
+	first.respawn(Vector3.ZERO)
+	equal(first.weapon_states[&"ar7"].ammo, 30, "respawn resets holstered runtime")
+	equal(first.weapon.ammo, 15, "respawn resets active runtime to its own capacity")
+
 func _test_weapon() -> void:
 	current_test = "weapon"
 	var rules := _live_rules()
 	var shooter: PlayerState = rules.players[1]
+	var definition := shooter.weapon.definition
+	equal(definition.id, &"ar7", "AR-7 is the compatible default")
 	check(rules.try_fire(shooter), "first trigger pull fires")
-	equal(shooter.ammo, 11, "shot consumes one round")
+	equal(shooter.weapon.ammo, 29, "shot consumes one AR-7 round")
 	check(not rules.try_fire(shooter), "host fire interval rejects immediate second shot")
-	rules.tick(0.23)
+	rules.tick(0.08)
+	check(not rules.try_fire(shooter), "fractional AR-7 cooldown remains authoritative")
+	rules.tick(0.02)
 	check(rules.try_fire(shooter), "shot allowed after authoritative cooldown")
 	check(rules.request_reload(shooter), "manual reload starts with partial magazine")
 	check(not rules.request_reload(shooter), "duplicate reload request is idempotent")
-	rules.tick(1.4)
-	equal(shooter.ammo, Rules.MAG_SIZE, "reload completes to full magazine")
-	equal(shooter.reload_remaining, 0.0, "reload timer clears")
-	for index in range(Rules.MAG_SIZE):
+	rules.tick(2.09)
+	equal(shooter.weapon.ammo, 28, "AR-7 reload does not complete early")
+	approx(shooter.weapon.reload_remaining, 0.01, "AR-7 reload retains final fraction", 0.0001)
+	rules.tick(0.02)
+	equal(shooter.weapon.ammo, definition.magazine_size, "reload completes to definition capacity")
+	equal(shooter.weapon.reload_remaining, 0.0, "reload timer clears")
+	for index in range(definition.magazine_size):
 		rules.try_fire(shooter)
-		rules.tick(0.23)
-	equal(shooter.ammo, 0, "magazine can be emptied")
-	check(shooter.reload_remaining > 0.0, "empty magazine automatically reloads")
+		rules.tick(definition.fire_interval() + 0.01)
+	equal(shooter.weapon.ammo, 0, "definition-sized magazine can be emptied")
+	check(shooter.weapon.reload_remaining > 0.0, "empty magazine automatically reloads")
 	check(not rules.try_fire(shooter), "cannot fire while empty/reloading")
-	rules.tick(1.4)
-	equal(shooter.ammo, Rules.MAG_SIZE, "automatic reload restores ammunition")
+	rules.tick(definition.reload_time)
+	equal(shooter.weapon.ammo, definition.magazine_size, "automatic reload restores definition capacity")
+	var independent := _live_rules()
+	var first: PlayerState = independent.players[1]
+	var second: PlayerState = independent.players[2]
+	check(second.equip_weapon(&"vx9"), "independent reload uses a different weapon definition")
+	first.weapon.ammo = 10
+	second.weapon.ammo = 11
+	check(independent.request_reload(first), "first independent reload starts")
+	independent.tick(0.5)
+	check(independent.request_reload(second), "second player reload starts independently")
+	independent.tick(1.6)
+	equal(first.weapon.ammo, 30, "first reload completes on its own timeline")
+	equal(second.weapon.ammo, 11, "second reload does not inherit first player's completion")
+	approx(second.weapon.reload_remaining, 0.2, "second reload retains independent remaining time", 0.0001)
+	independent.tick(0.21)
+	equal(second.weapon.ammo, Catalog.VX9.magazine_size, "second reload completes to VX-9 capacity on its own timeline")
+
+func _test_weapon_cadence() -> void:
+	current_test = "weapon_cadence"
+	var runtime := WeaponRuntime.new(&"ar7")
+	var dt := 1.0 / 60.0
+	var elapsed := 0.0
+	var shot_times: Array[float] = []
+	for frame in range(601):
+		if frame > 0:
+			runtime.tick(dt, true)
+			elapsed += dt
+		# Refill only this test runtime's ammo to isolate cadence from reload time;
+		# the absolute fire schedule and all cooldown state remain untouched.
+		if runtime.ammo == 0:
+			runtime.ammo = runtime.definition.magazine_size
+		if runtime.try_fire(true, true, false):
+			shot_times.append(elapsed)
+	equal(shot_times.size(), 109, "650 RPM produces 109 shots including t=0 in ten seconds")
+	var interval_sum := 0.0
+	var minimum_interval := INF
+	var maximum_interval := 0.0
+	for index in range(1, shot_times.size()):
+		var interval := shot_times[index] - shot_times[index - 1]
+		interval_sum += interval
+		minimum_interval = minf(minimum_interval, interval)
+		maximum_interval = maxf(maximum_interval, interval)
+	if shot_times.size() > 1:
+		approx(interval_sum / float(shot_times.size() - 1), 60.0 / 650.0, "measured mean interval preserves fractional 650 RPM", 0.0002)
+	else:
+		check(false, "cadence test requires at least two shots for a mean interval")
+	check(minimum_interval >= dt - 0.0001, "frame quantization never creates sub-frame shots")
+	check(maximum_interval <= dt * 7.0, "frame quantization remains bounded around target cadence")
+	runtime.tick(5.0, true)
+	check(runtime.try_fire(true, true, false), "shot after long stall is accepted")
+	approx(runtime.fire_cooldown, runtime.definition.fire_interval(), "long stall resets a full cooldown", 0.0001)
+	runtime.tick(dt, true)
+	check(not runtime.try_fire(true, true, false), "long stall cannot create a catch-up burst")
+
+func _test_semi_automatic() -> void:
+	current_test = "semi_automatic"
+	var rules := _live_rules()
+	var shooter: PlayerState = rules.players[1]
+	check(shooter.equip_weapon(&"p11"), "P-11 runtime selected for fire-mode test")
+	check(not rules.try_fire(shooter, false), "P-11 rejects held input without a press edge")
+	check(rules.try_fire(shooter, true), "P-11 fires on initial press edge")
+	equal(shooter.weapon.ammo, 14, "P-11 press consumes one round")
+	rules.tick(Catalog.P11.fire_interval() + 0.01)
+	check(not rules.try_fire(shooter, false), "held P-11 trigger does not repeat after cooldown")
+	check(not rules.try_fire(shooter, true), "P-11 latch rejects duplicate edge until release")
+	shooter.weapon.release_trigger()
+	check(rules.try_fire(shooter, true), "P-11 release rearms the next press")
+	equal(shooter.weapon.ammo, 13, "second distinct P-11 press consumes one round")
+	var automatic: PlayerState = rules.players[2]
+	check(rules.try_fire(automatic, false), "automatic weapon accepts held input without an edge")
+	rules.tick(Catalog.AR7.fire_interval() + 0.01)
+	check(rules.try_fire(automatic, false), "automatic weapon repeats while held after cooldown")
 
 func _test_damage_and_respawn() -> void:
 	current_test = "damage_respawn"
@@ -227,13 +357,18 @@ func _test_damage_and_respawn() -> void:
 	equal(target.health, 100.0, "protected target retains health")
 	target.spawn_protection = 0.0
 	var first := rules.apply_damage(2, 1)
-	equal(first.get("damage"), 34.0, "rifle hit applies 34 damage")
-	equal(target.health, 66.0, "first hit health")
+	equal(first.get("damage"), 27.0, "AR-7 hit derives 27 damage from attacker definition")
+	equal(first.get("weapon"), "ar7", "hit event identifies attacker weapon")
+	equal(target.health, 73.0, "first AR-7 hit health")
 	rules.apply_damage(2, 1)
-	equal(target.health, 32.0, "second hit health")
+	equal(target.health, 46.0, "second AR-7 hit health")
 	var third := rules.apply_damage(2, 1)
-	equal(target.health, 0.0, "third hit eliminates target")
-	check(bool(third.get("killed", false)), "lethal hit marked as kill")
+	equal(target.health, 19.0, "third AR-7 hit does not use old lethal threshold")
+	check(not bool(third.get("killed", false)), "third AR-7 hit is not lethal")
+	var fourth := rules.apply_damage(2, 1)
+	equal(fourth.get("damage"), 19.0, "lethal hit reports only remaining health as applied damage")
+	equal(target.health, 0.0, "fourth AR-7 hit eliminates target")
+	check(bool(fourth.get("killed", false)), "lethal hit marked as kill")
 	check(not target.alive, "eliminated target is not alive")
 	equal(target.deaths, 1, "death counted once")
 	equal(attacker.score, 1, "attacker awarded one point")
@@ -244,20 +379,37 @@ func _test_damage_and_respawn() -> void:
 	rules.tick(0.2)
 	check(target.alive, "target respawns after delay")
 	equal(target.health, 100.0, "respawn restores health")
-	equal(target.ammo, Rules.MAG_SIZE, "respawn restores magazine")
+	equal(target.weapon.ammo, Catalog.AR7.magazine_size, "respawn restores active magazine")
 	approx(target.spawn_protection, Rules.SPAWN_PROTECTION, "respawn grants protection")
+	target.spawn_protection = 0.0
+	attacker.equip_weapon(&"vx9")
+	var vx_hit := rules.apply_damage(2, 1)
+	equal(vx_hit.get("damage"), 21.0, "VX-9 hit derives its own 21 damage")
+	equal(vx_hit.get("weapon"), "vx9", "VX-9 hit identity comes from attacker")
+	equal(target.health, 79.0, "VX-9 damage changes health independently")
+	attacker.equip_weapon(&"p11")
+	var pistol_hit := rules.apply_damage(2, 1)
+	equal(pistol_hit.get("damage"), 29.0, "P-11 hit derives its own 29 damage")
+	equal(target.health, 50.0, "P-11 damage changes health independently")
+	rules.apply_damage(2, 1, 10.0)
+	equal(target.health, 40.0, "explicit damage override remains supported")
+	check(rules.apply_damage(2, 1, NAN).is_empty(), "NaN damage override is rejected")
+	check(rules.apply_damage(2, 1, 0.0).is_empty(), "zero damage override is rejected")
+	equal(target.health, 40.0, "invalid overrides do not change health")
 
 func _test_match_completion() -> void:
 	current_test = "match_completion"
 	var rules := _live_rules()
 	var attacker: PlayerState = rules.players[1]
 	var target: PlayerState = rules.players[2]
+	var shots_to_kill := ceili(Rules.MAX_HEALTH / Catalog.AR7.damage)
+	equal(shots_to_kill, 4, "AR-7 requires four hits per elimination")
 	for index in range(Rules.SCORE_LIMIT):
 		target.alive = true
 		target.health = 100.0
 		target.spawn_protection = 0.0
 		target.respawn_remaining = 0.0
-		for shot in range(3):
+		for shot in range(shots_to_kill):
 			rules.apply_damage(2, 1)
 	equal(attacker.score, Rules.SCORE_LIMIT, "score limit reached")
 	equal(rules.phase, Rules.Phase.COMPLETE, "score limit completes match")
@@ -278,7 +430,8 @@ func _test_snapshot() -> void:
 	var original := PlayerStateScript.new(2, "BRAVO")
 	original.position = Vector3(1, 2, 3)
 	original.health = 66.0
-	original.ammo = 7
+	original.equip_weapon(&"vx9")
+	original.weapon.apply_mirrored_state(7, 0.04, 0.5, 1.8)
 	original.score = 3
 	original.deaths = 2
 	original.alive = false
@@ -292,7 +445,11 @@ func _test_snapshot() -> void:
 	equal(mirrored.callsign, "BRAVO", "snapshot callsign round-trip")
 	equal(mirrored.position, original.position, "snapshot position round-trip")
 	equal(mirrored.health, 66.0, "snapshot health round-trip")
-	equal(mirrored.ammo, 7, "snapshot ammo round-trip")
+	equal(mirrored.active_weapon_id, &"vx9", "snapshot active weapon identity round-trip")
+	equal(mirrored.weapon.ammo, 7, "snapshot ammo round-trip")
+	approx(mirrored.weapon.fire_cooldown, 0.04, "snapshot fire cooldown round-trip")
+	approx(mirrored.weapon.reload_remaining, 0.5, "snapshot reload remaining round-trip")
+	approx(mirrored.weapon.reload_duration, 1.8, "snapshot reload duration round-trip")
 	equal(mirrored.score, 3, "snapshot score round-trip")
 	equal(mirrored.deaths, 2, "snapshot deaths round-trip")
 	check(not mirrored.alive, "snapshot alive flag round-trip")
@@ -303,6 +460,14 @@ func _test_snapshot() -> void:
 	var legacy := PlayerStateScript.new(2)
 	legacy.apply_snapshot({"n": "OLD", "p": Vector3.ZERO})
 	equal(legacy.motor_flags, 0, "legacy snapshot defaults to neutral motor flags")
+	equal(legacy.active_weapon_id, &"ar7", "legacy v2 snapshot defaults to AR-7")
+	equal(legacy.weapon.ammo, 30, "legacy snapshot receives compatible full AR-7 magazine")
+	equal(legacy.weapon.fire_cooldown, 0.0, "legacy snapshot defaults fire cooldown to zero")
+	legacy.apply_snapshot({"w": "not-a-weapon", "a": 999, "fc": NAN, "rl": -1.0})
+	equal(legacy.active_weapon_id, &"ar7", "unknown snapshot weapon cannot select a runtime")
+	equal(legacy.weapon.ammo, 30, "snapshot ammo is clamped to definition capacity")
+	equal(legacy.weapon.fire_cooldown, 0.0, "non-finite snapshot cooldown is rejected")
+	equal(legacy.weapon.reload_remaining, 0.0, "negative snapshot reload time is clamped")
 
 func _test_resources() -> void:
 	current_test = "resources"
@@ -322,6 +487,12 @@ func _test_resources() -> void:
 		"res://scripts/game/effects.gd",
 		"res://scripts/ui/main_menu.gd",
 		"res://scripts/ui/hud.gd",
+		"res://scripts/core/weapon_definition.gd",
+		"res://scripts/core/weapon_runtime.gd",
+		"res://scripts/core/weapon_catalog.gd",
+		"res://assets/weapons/ar7/ar7_definition.tres",
+		"res://assets/weapons/vx9/vx9_definition.tres",
+		"res://assets/weapons/p11/p11_definition.tres",
 	]
 	for path in paths:
 		check(ResourceLoader.exists(path), "resource exists: " + path)
@@ -420,6 +591,15 @@ func _test_hud_layout() -> void:
 	root.add_child(hud)
 	await process_frame
 	hud.touch_visible = true
+	var local := PlayerStateScript.new(1, "HUD")
+	local.weapon.ammo = 7
+	hud.update_state(local, {1: local}, Rules.Phase.PLAYING, 180.0, 0.0, "TEST", 1)
+	equal(hud.weapon_label.text, "AR-7  //  ASSAULT RIFLE", "HUD label comes from active AR-7 definition")
+	equal(hud.ammo_label.text, "07 / 30", "HUD capacity comes from active AR-7 definition")
+	local.equip_weapon(&"p11")
+	hud.update_state(local, {1: local}, Rules.Phase.PLAYING, 180.0, 0.0, "TEST", 1)
+	equal(hud.weapon_label.text, "P-11  //  SEMI-AUTO PISTOL", "HUD follows active P-11 definition")
+	equal(hud.ammo_label.text, "15 / 15", "HUD uses independent P-11 capacity")
 	for dimensions in [Vector2(1280, 720), Vector2(960, 540), Vector2(640, 360)]:
 		hud.size = dimensions
 		hud._layout()
@@ -471,6 +651,19 @@ func _test_connection_loss_cleanup() -> void:
 	game.local_firing = true
 	game.local_reload = true
 	game.local_action_flags = Protocol.ACTION_SPRINT | Protocol.ACTION_JUMP
+	var local_state: PlayerState = game.rules.players[1]
+	local_state.equip_weapon(&"p11")
+	var press_packet := Protocol.make_input(1, Vector2.ZERO, 0.0, 0.0, true, false)
+	game._apply_authority_input(local_state, press_packet, 1.0 / 60.0)
+	check(local_state.input_fire_edge, "host adapter derives initial semi-auto press edge")
+	game._apply_authority_input(local_state, press_packet, 1.0 / 60.0)
+	check(not local_state.input_fire_edge, "host adapter does not repeat an edge for held input")
+	var switch_packet := Protocol.make_input(2, Vector2.ZERO, 0.0, 0.0, false, false, 0, Protocol.ACTION_SWITCH, 90)
+	game._apply_authority_input(local_state, switch_packet, 1.0 / 60.0)
+	equal(local_state.active_weapon_id, &"p11", "v2 switch edge does not bypass the later selection slice")
+	check(not local_state.input_fire, "host adapter release clears held fire state")
+	check(local_state.weapon.try_fire(true, true, true), "connection cleanup setup fires P-11")
+	check(local_state.weapon._semi_latched, "connection cleanup setup latches semi-auto trigger")
 	var fatal_messages: Array[String] = []
 	game.fatal_error.connect(func(message: String) -> void: fatal_messages.append(message))
 	game._on_server_disconnected()
@@ -480,6 +673,7 @@ func _test_connection_loss_cleanup() -> void:
 	check(not game.hud.is_firing() and not game.hud.is_action_held(Protocol.ACTION_SPRINT) and not game.hud.is_action_held(Protocol.ACTION_JUMP), "connection loss clears HUD fire and held actions")
 	equal(game.hud.consume_action_edges(), 0, "connection loss clears queued action edges")
 	check(not game.hud.consume_reload(), "connection loss clears queued reload")
+	check(not local_state.weapon._semi_latched, "connection loss releases semi-auto trigger latch")
 	check(game._connection_lost and game.status_text == "HOST DISCONNECTED", "connection loss latches visible failure state")
 	equal(fatal_messages.size(), 1, "connection loss emits one fatal notification")
 	equal(fatal_messages[0] if not fatal_messages.is_empty() else "", "HOST DISCONNECTED", "connection loss reports host disconnect")
@@ -493,6 +687,11 @@ func _test_menu_layout() -> void:
 	var menu: Variant = load("res://scenes/main_menu.tscn").instantiate()
 	menu.touch_layout = true
 	root.add_child(menu)
+	var manual_text := ""
+	for label in menu.manual_panel.find_children("*", "Label", true, false):
+		manual_text += str(label.get("text")) + "\n"
+	check(manual_text.contains("30-round magazine · 27 damage · 4 hits per elimination"), "field manual matches AR-7 definition and lethal threshold")
+	check(not manual_text.contains("12-round magazine") and not manual_text.contains("34 damage"), "field manual removes superseded weapon values")
 	for dimensions in [Vector2(640, 360), Vector2(800, 480), Vector2(1280, 720)]:
 		menu.size = dimensions
 		menu._update_layout()

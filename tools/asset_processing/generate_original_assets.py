@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate original RIFT OPS pipeline-proof GLB/PBR assets with stdlib only.
+"""Generate original RIFT OPS GLB/PBR assets and weapon definitions with stdlib only.
 
 Run from any directory:
     python3 tools/asset_processing/generate_original_assets.py
@@ -42,6 +42,26 @@ PRODUCER_RELS = [
 ]
 GENERATION_DATE = "2026-12-19"
 COPYRIGHT = "Original RIFT OPS project asset; see assets/ASSET_MANIFEST.json"
+WEAPON_DEFINITIONS = (
+    {
+        "identifier": "wpn_ar7_definition", "id": "ar7", "title": "AR-7 shared mechanics definition",
+        "display_name": "AR-7", "classification": "ASSAULT RIFLE", "damage": 27.0, "rpm": 650.0,
+        "magazine_size": 30, "reload_time": 2.1, "automatic": True,
+        "description": "Deterministic original AR-7 mechanics; mutable ammo, cooldown and reload state excluded",
+    },
+    {
+        "identifier": "wpn_vx9_definition", "id": "vx9", "title": "VX-9 shared mechanics definition",
+        "display_name": "VX-9", "classification": "PULSE RIFLE", "damage": 21.0, "rpm": 850.0,
+        "magazine_size": 32, "reload_time": 1.8, "automatic": True,
+        "description": "Deterministic original VX-9 mechanics; mutable ammo, cooldown and reload state excluded",
+    },
+    {
+        "identifier": "wpn_p11_definition", "id": "p11", "title": "P-11 shared mechanics definition",
+        "display_name": "P-11", "classification": "SEMI-AUTO PISTOL", "damage": 29.0, "rpm": 400.0,
+        "magazine_size": 15, "reload_time": 1.4, "automatic": False,
+        "description": "Deterministic original P-11 semi-automatic mechanics; mutable runtime state excluded",
+    },
+)
 
 
 def sha256(path: Path) -> str:
@@ -324,6 +344,36 @@ def build_character(textures: dict[str, bytes], variant: str = "pipeline") -> Pa
     return path
 
 
+def weapon_definition_text(spec: dict) -> str:
+    """Return the complete deterministic Godot resource for one shared definition."""
+    automatic = "true" if spec["automatic"] else "false"
+    return f"""[gd_resource type=\"Resource\" script_class=\"RiftWeaponDefinition\" load_steps=2 format=3]
+
+[ext_resource type=\"Script\" path=\"res://scripts/core/weapon_definition.gd\" id=\"1_definition\"]
+
+[resource]
+script = ExtResource(\"1_definition\")
+id = &\"{spec['id']}\"
+display_name = \"{spec['display_name']}\"
+classification = \"{spec['classification']}\"
+damage = {spec['damage']:.1f}
+rpm = {spec['rpm']:.1f}
+magazine_size = {spec['magazine_size']}
+reload_time = {spec['reload_time']:.1f}
+automatic = {automatic}
+"""
+
+
+def build_weapon_definitions() -> list[Path]:
+    paths = []
+    for spec in WEAPON_DEFINITIONS:
+        path = ROOT / "assets" / "weapons" / spec["id"] / f"{spec['id']}_definition.tres"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(weapon_definition_text(spec), encoding="utf-8")
+        paths.append(path)
+    return paths
+
+
 def build_weapon(textures: dict[str, bytes]) -> Path:
     builder = MeshBuilder()
     glb = GlbBuilder()
@@ -396,6 +446,9 @@ def manifest_entry(identifier: str, category: str, title: str, final_path: Path,
                    source_path: Path, description: str) -> dict:
     relative = final_path.relative_to(ROOT).as_posix()
     source_relative = source_path.relative_to(ROOT).as_posix()
+    verification_status = ("deterministic text generation complete; Godot import/mechanics verification pending"
+                           if final_path.suffix == ".tres" else
+                           "binary generation complete; Godot import/render verification pending")
     return {
         "id": identifier,
         "category": category,
@@ -416,7 +469,7 @@ def manifest_entry(identifier: str, category: str, title: str, final_path: Path,
         "final_path": relative,
         "final_sha256": sha256(final_path),
         "runtime_resource": "res://" + relative,
-        "verification_status": "binary generation complete; Godot import/render verification pending",
+        "verification_status": verification_status,
     }
 
 
@@ -432,6 +485,11 @@ def write_manifest(paths: list[Path]) -> None:
     for identifier, category, title, path, description in specifications:
         if path in paths:
             entries.append(manifest_entry(identifier, category, title, path, ROOT / GENERATOR_REL, description))
+    for spec in WEAPON_DEFINITIONS:
+        path = ROOT / "assets" / "weapons" / spec["id"] / f"{spec['id']}_definition.tres"
+        if path in paths:
+            entries.append(manifest_entry(spec["identifier"], "weapon_definition", spec["title"], path,
+                                          ROOT / GENERATOR_REL, spec["description"]))
     # Register the pre-existing original audio/icons as well, so the validator
     # covers the whole runtime asset directory rather than only new GLBs.
     for path in sorted((ROOT / "assets" / "audio").glob("*.wav")):
@@ -480,6 +538,7 @@ def main() -> None:
              build_character(alpha_textures, "alpha"),
              build_character(beta_textures, "beta"),
              build_weapon(weapon_textures), build_crate(foundry_textures)]
+    paths.extend(build_weapon_definitions())
     write_manifest(paths)
     for path in paths:
         print(f"GENERATED {path.relative_to(ROOT)} {path.stat().st_size} bytes sha256={sha256(path)}")

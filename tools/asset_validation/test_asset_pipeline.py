@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "tools" / "asset_validation"))
 from animation_library import clip_specs  # noqa: E402
 from geometry import rounded_box  # noqa: E402
 from gltf_builder import GlbBuilder, MeshBuilder, read_glb  # noqa: E402
+from generate_original_assets import WEAPON_DEFINITIONS, weapon_definition_text  # noqa: E402
 from rig import attachment_metrics, carry_support_offset  # noqa: E402
 from validate_assets import Report, accessor_values, png_dimensions  # noqa: E402
 
@@ -104,6 +105,25 @@ class AssetPipelineTests(unittest.TestCase):
                     metrics = attachment_metrics(rotations, offsets, carry_support_offset(reload_amount))
                     self.assertLess(float(metrics["support_error"]), 0.001)
                     self.assertGreater(float(metrics["muzzle_forward"]), 0.25)
+
+    def test_weapon_definitions_match_deterministic_source(self) -> None:
+        expected = {
+            "ar7": ("AR-7", "ASSAULT RIFLE", 27.0, 650.0, 30, 2.1, True),
+            "vx9": ("VX-9", "PULSE RIFLE", 21.0, 850.0, 32, 1.8, True),
+            "p11": ("P-11", "SEMI-AUTO PISTOL", 29.0, 400.0, 15, 1.4, False),
+        }
+        self.assertEqual({spec["id"] for spec in WEAPON_DEFINITIONS}, set(expected))
+        for spec in WEAPON_DEFINITIONS:
+            with self.subTest(weapon=spec["id"]):
+                actual = (spec["display_name"], spec["classification"], spec["damage"], spec["rpm"],
+                          spec["magazine_size"], spec["reload_time"], spec["automatic"])
+                self.assertEqual(actual, expected[spec["id"]])
+                text = weapon_definition_text(spec)
+                path = ROOT / "assets" / "weapons" / spec["id"] / f"{spec['id']}_definition.tres"
+                self.assertEqual(path.read_text(encoding="utf-8"), text)
+                self.assertNotIn("fire_cooldown", text)
+                self.assertNotIn("reload_remaining", text)
+                self.assertNotIn("\nammo", text)
 
     def test_committed_character_has_real_skin_and_clips(self) -> None:
         expected_clips = {"idle", "walk", "run", "sprint", "jump", "crouch", "slide", "aim", "fire", "reload", "equip", "hit", "death", "respawn"}

@@ -10,6 +10,7 @@ signal input_cleared
 
 const Protocol = preload("res://scripts/core/protocol.gd")
 const Rules = preload("res://scripts/core/match_rules.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 const CYAN := Color("20e3d4")
 const ORANGE := Color("ff5b55")
 const TEXT := Color("d9fbff")
@@ -136,10 +137,11 @@ func _build_hud() -> void:
 	respawn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(respawn_label)
 
-	ammo_label = _label("12 / 12", 36, TEXT)
+	var default_weapon := Catalog.default_definition()
+	ammo_label = _label("%02d / %02d" % [default_weapon.magazine_size, default_weapon.magazine_size], 36, TEXT)
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(ammo_label)
-	weapon_label = _label("VX-9  //  PULSE RIFLE", 14, CYAN)
+	weapon_label = _label("%s  //  %s" % [default_weapon.display_name, default_weapon.classification], 14, CYAN)
 	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(weapon_label)
 	move_label = _label("MOVE", 14, MUTED)
@@ -580,10 +582,12 @@ func update_state(local: PlayerState, states: Dictionary, phase: int, time_left:
 			_last_health_bucket = health_bucket
 			var health_color := ORANGE if health_bucket == 0 else CYAN
 			health_bar.add_theme_stylebox_override("fill", _style(health_color.darkened(0.25), health_color, 3))
-		if local.reload_remaining > 0.0:
-			ammo_label.text = "RELOADING  %.1f" % local.reload_remaining
+		var definition := local.weapon.definition
+		weapon_label.text = "%s  //  %s" % [definition.display_name, definition.classification]
+		if local.weapon.reload_remaining > 0.0:
+			ammo_label.text = "RELOADING  %.1f" % local.weapon.reload_remaining
 		else:
-			ammo_label.text = "%02d / %02d" % [local.ammo, Rules.MAG_SIZE]
+			ammo_label.text = "%02d / %02d" % [local.weapon.ammo, definition.magazine_size]
 		respawn_label.text = "REDEPLOY IN  %.1f" % local.respawn_remaining if not local.alive and phase == Rules.Phase.PLAYING else ""
 	else:
 		respawn_label.text = ""

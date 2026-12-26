@@ -2,12 +2,15 @@ extends SceneTree
 ## Headless solo scene/physics smoke test with real raycasts and match rules.
 
 const Rules = preload("res://scripts/core/match_rules.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 const ConfigScript = preload("res://scripts/autoload/game_config.gd")
 var game: Variant
 var failures: int = 0
 var shots: int = 0
 var hits: int = 0
 var kills: int = 0
+var hit_damage_sum: float = 0.0
+var invalid_hit_events: int = 0
 
 func _initialize() -> void:
 	create_timer(50.0).timeout.connect(_watchdog)
@@ -45,7 +48,10 @@ func _run() -> void:
 			break
 	_check(game.rules.players[1].score == 1, "real physics raycasts award a kill point")
 	_check(game.rules.players[2].deaths == 1, "real raycast elimination records death")
-	_check(shots >= 3 and hits >= 3 and kills >= 1, "shot/hit/kill events observed")
+	var hits_to_kill := ceili(Rules.MAX_HEALTH / Catalog.AR7.damage)
+	_check(shots >= hits_to_kill and hits >= hits_to_kill and kills >= 1, "shot/hit/kill events observed")
+	_check(hits == hits_to_kill and is_equal_approx(hit_damage_sum, Rules.MAX_HEALTH), "first real AR-7 elimination applies four hits and 100 damage")
+	_check(invalid_hit_events == 0, "real hit events carry bounded AR-7 damage and weapon identity")
 	game.set_automation_input({"fire": false})
 	for index in range(200):
 		await physics_frame
@@ -64,6 +70,7 @@ func _run() -> void:
 		if game.rules.phase == Rules.Phase.COMPLETE:
 			break
 	_check(game.rules.phase == Rules.Phase.COMPLETE, "real elimination completes score-limit match")
+	_check(hits == hits_to_kill * 2 and is_equal_approx(hit_damage_sum, Rules.MAX_HEALTH * 2.0), "both real AR-7 eliminations use four-hit damage")
 	_check(game.rules.winner_id == 1, "scene match winner is authoritative")
 	_check(game.hud.complete_overlay.visible, "match completion presents result overlay")
 	print("SCENE_SMOKE_EVIDENCE shots=%d hits=%d kills=%d score=%d phase=%d" % [shots, hits, kills, game.rules.players[1].score, game.rules.phase])
@@ -107,6 +114,10 @@ func _on_combat_event(event: Dictionary) -> void:
 			shots += 1
 		"hit":
 			hits += 1
+			var damage := float(event.get("damage", -1.0))
+			hit_damage_sum += damage
+			if damage <= 0.0 or damage > Catalog.AR7.damage or str(event.get("weapon", "")) != "ar7":
+				invalid_hit_events += 1
 		"kill":
 			kills += 1
 

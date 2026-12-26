@@ -1,8 +1,8 @@
 # Third-party asset and attribution register
 
-## Current status — P1.1 pipeline proof
+## Current status — original runtime assets
 
-**No third-party art, model, texture, animation, font, or audio assets are included in the RIFT OPS runtime at this milestone.** The GLBs, embedded PNG texture sets, launcher images, SVG icon, and WAV effects are original deterministic project-generated work. Their machine-readable provenance, source/final SHA-256 hashes, permitted use, modifications, and verification status are in [`assets/ASSET_MANIFEST.json`](assets/ASSET_MANIFEST.json).
+**No third-party art, model, texture, animation, font, audio, or weapon-definition assets are included in the RIFT OPS runtime at this milestone.** The GLBs, embedded PNG texture sets, launcher images, SVG icon, WAV effects, and shared weapon `.tres` definitions are original deterministic project-generated work. Their machine-readable provenance, source/final SHA-256 hashes, permitted use, modifications, and verification status are in [`assets/ASSET_MANIFEST.json`](assets/ASSET_MANIFEST.json).
 
 The first GLBs are explicitly **pipeline-proof integration assets**, not a claim of final Kestrel/Foundry art acceptance. They were produced by `tools/asset_processing/generate_original_assets.py` using only the Python standard library. Raw generated texture sources live under `art_source/`, are marked with `.gdignore`, and are explicitly excluded by `export_presets.cfg`.
 

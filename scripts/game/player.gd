@@ -239,9 +239,9 @@ func set_state_visual(state: PlayerState) -> void:
 		if state.health < _previous_health and state.alive:
 			operator_presentation.play_hit()
 		_previous_health = state.health
-		if state.reload_remaining > 0.0 and not _was_reloading:
+		if state.weapon.reload_remaining > 0.0 and not _was_reloading:
 			operator_presentation.play_reload()
-		_was_reloading = state.reload_remaining > 0.0
+		_was_reloading = state.weapon.reload_remaining > 0.0
 	var label_text := "%s  %d HP" % [state.callsign, ceili(state.health)]
 	if not state.alive:
 		label_text = "%s  DOWN %.1f" % [state.callsign, state.respawn_remaining]

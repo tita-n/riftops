@@ -18,6 +18,9 @@ REQUIRED = {
     "kestrel_alpha": b"kestrel_alpha",
     "kestrel_beta": b"kestrel_beta",
     "ar7_pipeline": b"ar7_pipeline",
+    "ar7_definition": b"ar7_definition",
+    "vx9_definition": b"vx9_definition",
+    "p11_definition": b"p11_definition",
     "foundry_crate_pipeline": b"foundry_crate_pipeline",
 }
 FORBIDDEN = (b"art_source/", b"tools/asset_processing/", b"tools/asset_validation/")

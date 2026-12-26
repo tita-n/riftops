@@ -3,11 +3,13 @@ extends SceneTree
 ## and Main session owner, then sends ordinary validated input over ENet.
 
 const Rules = preload("res://scripts/core/match_rules.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 var main: Variant
 var game: Variant
 var shots: int = 0
 var hits: int = 0
 var kills: int = 0
+var invalid_hit_events: int = 0
 
 func _initialize() -> void:
 	create_timer(40.0).timeout.connect(_watchdog)
@@ -48,12 +50,12 @@ func _run() -> void:
 				_aim_and_fire()
 			else:
 				game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": game.local_yaw, "pitch": game.local_pitch, "fire": false, "reload": false})
-			if local.score >= 1 and local.deaths >= 1 and shots >= 6 and hits >= 6 and kills >= 2:
-				print("LAN_CLIENT_TEST_PASS peer=%d score=%d deaths=%d shots=%d hits=%d kills=%d" % [game.local_id, local.score, local.deaths, shots, hits, kills])
+			if local.score >= 1 and local.deaths >= 1 and shots >= 8 and hits >= 8 and kills >= 2 and invalid_hit_events == 0:
+				print("LAN_CLIENT_TEST_PASS peer=%d score=%d deaths=%d shots=%d hits=%d kills=%d invalid_hits=%d weapon=%s ammo=%d" % [game.local_id, local.score, local.deaths, shots, hits, kills, invalid_hit_events, local.active_weapon_id, local.weapon.ammo])
 				await create_timer(0.35).timeout
 				quit(0)
 				return
-	printerr("LAN_CLIENT_TEST_FAIL timeout peer=%d states=%d phase=%d shots=%d hits=%d kills=%d status=%s" % [game.local_id, game.client_states.size(), game.client_phase, shots, hits, kills, game.status_text])
+	printerr("LAN_CLIENT_TEST_FAIL timeout peer=%d states=%d phase=%d shots=%d hits=%d kills=%d invalid_hits=%d status=%s" % [game.local_id, game.client_states.size(), game.client_phase, shots, hits, kills, invalid_hit_events, game.status_text])
 	quit(1)
 
 func _aim_and_fire() -> void:
@@ -75,5 +77,8 @@ func _on_combat_event(event: Dictionary) -> void:
 			shots += 1
 		"hit":
 			hits += 1
+			var damage := float(event.get("damage", -1.0))
+			if damage <= 0.0 or damage > Catalog.AR7.damage or str(event.get("weapon", "")) != "ar7":
+				invalid_hit_events += 1
 		"kill":
 			kills += 1

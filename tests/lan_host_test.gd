@@ -2,11 +2,14 @@ extends SceneTree
 ## Process 1 of the real ENet integration test. Uses the production menu/Main
 ## session path, arranges clear lanes, and verifies combat in both directions.
 
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
+
 var main: Variant
 var game: Variant
 var shots: int = 0
 var hits: int = 0
 var kills: int = 0
+var invalid_hit_events: int = 0
 var arranged: bool = false
 var return_lane_arranged: bool = false
 var verified_at: int = 0
@@ -63,11 +66,11 @@ func _run() -> void:
 			_aim_host_and_fire(true)
 		elif return_lane_arranged:
 			game.set_automation_input({"x": 0.0, "y": 0.0, "fire": false, "reload": false})
-		if remote.score >= 1 and host.score >= 1 and shots >= 6 and hits >= 6 and kills >= 2:
+		if remote.score >= 1 and host.score >= 1 and shots >= 8 and hits >= 8 and kills >= 2 and invalid_hit_events == 0:
 			verified_at = Time.get_ticks_msec()
-			print("LAN_HOST_TEST_PASS peer=%d host_score=%d remote_score=%d host_deaths=%d remote_deaths=%d shots=%d hits=%d kills=%d phase=%d" % [remote_id, host.score, remote.score, host.deaths, remote.deaths, shots, hits, kills, game.rules.phase])
+			print("LAN_HOST_TEST_PASS peer=%d host_score=%d remote_score=%d host_deaths=%d remote_deaths=%d shots=%d hits=%d kills=%d invalid_hits=%d phase=%d" % [remote_id, host.score, remote.score, host.deaths, remote.deaths, shots, hits, kills, invalid_hit_events, game.rules.phase])
 			continue
-	printerr("LAN_HOST_TEST_FAIL timeout arranged=%s return_lane=%s shots=%d hits=%d kills=%d players=%d phase=%d" % [str(arranged), str(return_lane_arranged), shots, hits, kills, game.rules.players.size(), game.rules.phase])
+	printerr("LAN_HOST_TEST_FAIL timeout arranged=%s return_lane=%s shots=%d hits=%d kills=%d invalid_hits=%d players=%d phase=%d" % [str(arranged), str(return_lane_arranged), shots, hits, kills, invalid_hit_events, game.rules.players.size(), game.rules.phase])
 	quit(1)
 
 func _remote_id() -> int:
@@ -112,5 +115,8 @@ func _on_combat_event(event: Dictionary) -> void:
 			shots += 1
 		"hit":
 			hits += 1
+			var damage := float(event.get("damage", -1.0))
+			if damage <= 0.0 or damage > Catalog.AR7.damage or str(event.get("weapon", "")) != "ar7":
+				invalid_hit_events += 1
 		"kill":
 			kills += 1

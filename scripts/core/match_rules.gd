@@ -9,10 +9,6 @@ const Protocol = preload("res://scripts/core/protocol.gd")
 enum Phase { WAITING, COUNTDOWN, PLAYING, COMPLETE }
 
 const MAX_HEALTH: float = 100.0
-const MAG_SIZE: int = 12
-const SHOT_DAMAGE: float = 34.0
-const FIRE_INTERVAL: float = 0.22
-const RELOAD_TIME: float = 1.35
 const RESPAWN_DELAY: float = 2.5
 const SPAWN_PROTECTION: float = 1.5
 const SCORE_LIMIT: int = 5
@@ -81,14 +77,15 @@ func tick(delta: float) -> void:
 		return
 	for state in players.values():
 		state.last_input_age += delta
-		state.fire_cooldown = maxf(0.0, state.fire_cooldown - delta)
+		if state.weapon.tick(delta, state.alive):
+			record_event({
+				"type": "reloaded",
+				"id": state.peer_id,
+				"ammo": state.weapon.ammo,
+				"weapon": String(state.active_weapon_id),
+			})
 		if phase == Phase.PLAYING:
 			state.spawn_protection = maxf(0.0, state.spawn_protection - delta)
-		if state.reload_remaining > 0.0:
-			state.reload_remaining = maxf(0.0, state.reload_remaining - delta)
-			if state.reload_remaining == 0.0 and state.alive:
-				state.ammo = MAG_SIZE
-				record_event({"type": "reloaded", "id": state.peer_id, "ammo": state.ammo})
 
 	match phase:
 		Phase.COUNTDOWN:
@@ -106,31 +103,31 @@ func tick(delta: float) -> void:
 			if time_left == 0.0 and phase == Phase.PLAYING:
 				_complete_match("TIME EXPIRED")
 
-func try_fire(state: PlayerState) -> bool:
-	if phase != Phase.PLAYING or not state.alive:
+func try_fire(state: PlayerState, trigger_edge: bool = true) -> bool:
+	var playing := phase == Phase.PLAYING
+	if not playing or not state.alive:
 		return false
-	if state.fire_cooldown > 0.0 or state.reload_remaining > 0.0:
-		return false
-	if state.ammo <= 0:
+	if state.weapon.ammo <= 0:
 		request_reload(state)
 		return false
-	state.ammo -= 1
-	state.fire_cooldown = FIRE_INTERVAL
-	if state.ammo == 0:
+	var fired := state.weapon.try_fire(playing, state.alive, trigger_edge)
+	if fired and state.weapon.ammo == 0:
 		request_reload(state)
-	return true
+	return fired
 
 func request_reload(state: PlayerState) -> bool:
-	if phase != Phase.PLAYING or not state.alive:
+	var playing := phase == Phase.PLAYING
+	if not state.weapon.request_reload(playing, state.alive):
 		return false
-	if state.reload_remaining > 0.0 or state.ammo >= MAG_SIZE:
-		return false
-	state.reload_remaining = RELOAD_TIME
-	record_event({"type": "reload_started", "id": state.peer_id})
+	record_event({
+		"type": "reload_started",
+		"id": state.peer_id,
+		"weapon": String(state.active_weapon_id),
+	})
 	return true
 
-func apply_damage(target_id: int, attacker_id: int, amount: float = SHOT_DAMAGE) -> Dictionary:
-	if phase != Phase.PLAYING or target_id == attacker_id or amount <= 0.0 or not is_finite(amount):
+func apply_damage(target_id: int, attacker_id: int, amount: Variant = null) -> Dictionary:
+	if phase != Phase.PLAYING or target_id == attacker_id:
 		return {}
 	if not players.has(target_id) or not players.has(attacker_id):
 		return {}
@@ -138,10 +135,19 @@ func apply_damage(target_id: int, attacker_id: int, amount: float = SHOT_DAMAGE)
 	var attacker: PlayerState = players[attacker_id]
 	if not target.alive or not attacker.alive:
 		return {}
+	var damage_amount: float = 0.0
+	if amount == null:
+		damage_amount = attacker.weapon.definition.damage
+	elif amount is int or amount is float:
+		damage_amount = float(amount)
+	else:
+		return {}
+	if damage_amount <= 0.0 or not is_finite(damage_amount):
+		return {}
 	var protected := target.spawn_protection > 0.0
-	var applied := 0.0 if protected else minf(amount, target.health)
+	var applied := 0.0 if protected else minf(damage_amount, target.health)
 	if not protected:
-		target.health = maxf(0.0, target.health - amount)
+		target.health = maxf(0.0, target.health - damage_amount)
 	var hit := {
 		"type": "hit",
 		"attacker": attacker_id,
@@ -149,13 +155,16 @@ func apply_damage(target_id: int, attacker_id: int, amount: float = SHOT_DAMAGE)
 		"damage": applied,
 		"health": target.health,
 		"protected": protected,
+		"weapon": String(attacker.active_weapon_id),
 	}
 	if target.health == 0.0 and target.alive:
 		target.alive = false
 		target.deaths += 1
 		target.respawn_remaining = RESPAWN_DELAY
 		target.input_fire = false
+		target.input_fire_edge = false
 		target.input_reload = false
+		target.weapon.release_trigger()
 		target.input_flags = 0
 		target.motor_flags = 0
 		target.slide_remaining = 0.0

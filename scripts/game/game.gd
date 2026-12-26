@@ -158,6 +158,14 @@ func _on_input_cleared() -> void:
 	local_action_flags = 0
 	reload_pulse = 0.0
 	_pending_actions.clear()
+	_release_local_weapon_trigger()
+
+func _release_local_weapon_trigger() -> void:
+	var states := rules.players if is_authority else client_states
+	var state: PlayerState = states.get(local_id)
+	if state != null:
+		state.input_fire_edge = false
+		state.weapon.release_trigger()
 
 func _fail(message: String) -> void:
 	if _connection_lost:
@@ -171,6 +179,7 @@ func _fail(message: String) -> void:
 	local_reload = false
 	local_action_flags = 0
 	_pending_actions.clear()
+	_release_local_weapon_trigger()
 	GameConfig.last_error = message
 	fatal_error.emit(message)
 
@@ -315,7 +324,8 @@ func _physics_authority(delta: float) -> void:
 	for id in rules.players:
 		var state: PlayerState = rules.players[id]
 		if state.input_fire:
-			_authoritative_fire(id)
+			_authoritative_fire(id, state.input_fire_edge)
+		state.input_fire_edge = false
 	for event in rules.drain_events():
 		_broadcast_event(event)
 	if GameConfig.session_mode == GameConfig.SessionMode.HOST:
@@ -422,14 +432,20 @@ func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float
 	if packet.is_empty() or timed_out:
 		state.input_move = Vector2.ZERO
 		state.input_fire = false
+		state.input_fire_edge = false
 		state.input_reload = false
 		state.input_flags = 0
+		state.weapon.release_trigger()
 		motor_packet = {"flags": 0, "edges": 0}
 	else:
 		state.input_move = Vector2(float(packet.get("x", 0.0)), float(packet.get("y", 0.0))).limit_length(1.0)
 		state.yaw = wrapf(float(packet.get("yaw", state.yaw)), -PI, PI)
 		state.pitch = clampf(float(packet.get("pitch", state.pitch)), Protocol.MIN_PITCH, Protocol.MAX_PITCH)
-		state.input_fire = bool(packet.get("fire", false))
+		var fire_now := bool(packet.get("fire", false))
+		state.input_fire_edge = fire_now and not state.input_fire
+		state.input_fire = fire_now
+		if not fire_now:
+			state.weapon.release_trigger()
 		state.input_reload = bool(packet.get("reload", false))
 		state.input_flags = int(packet.get("flags", 0)) & Protocol.HELD_ACTION_MASK
 		var action_id := int(packet.get("action", 0))
@@ -439,13 +455,16 @@ func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float
 			state.last_action_id = action_id
 	var node: RiftPlayer = player_nodes.get(state.peer_id)
 	if node == null:
+		state.input_fire_edge = false
 		return
 	node.set_aim(state.yaw, state.pitch)
 	var can_move := rules.phase == Rules.Phase.PLAYING and state.alive
 	if state.peer_id == local_id and hud.is_menu_open():
 		state.input_move = Vector2.ZERO
 		state.input_fire = false
+		state.input_fire_edge = false
 		state.input_flags = 0
+		state.weapon.release_trigger()
 		motor_packet["flags"] = 0
 		motor_packet["edges"] = 0
 		can_move = false
@@ -457,13 +476,13 @@ func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float
 	if state.input_reload:
 		rules.request_reload(state)
 	state.input_reload = false
+	# ACTION_SWITCH remains valid v2 transport and motor-packet data, but weapon
+	# selection is intentionally not consumed until its explicit/versioned slice.
 
-func _authoritative_fire(id: int) -> void:
+func _authoritative_fire(id: int, trigger_edge: bool) -> void:
 	var state: PlayerState = rules.players[id]
-	if not rules.try_fire(state):
-		return
 	var node: RiftPlayer = player_nodes.get(id)
-	if node == null:
+	if node == null or not rules.try_fire(state, trigger_edge):
 		return
 	var direction := node.get_aim_direction()
 	var origin := node.global_position + Vector3(0, 1.25, 0) + direction * 0.48
@@ -482,7 +501,7 @@ func _authoritative_fire(id: int) -> void:
 			var target := collider as RiftPlayer
 			if target.player_id != id:
 				target_id = target.player_id
-				hit_event = rules.apply_damage(target_id, id, Rules.SHOT_DAMAGE)
+				hit_event = rules.apply_damage(target_id, id)
 				if not hit_event.is_empty():
 					hit_event["position"] = endpoint
 	var shot := {
@@ -700,7 +719,7 @@ func _bot_input(state: PlayerState, delta: float) -> Dictionary:
 		move = Vector2(strafe, 0.0)
 	var aim_error := absf(wrapf(desired_yaw - new_yaw, -PI, PI))
 	var firing := best_distance < 32.0 and aim_error < 0.13 and fmod(bot_time, 2.4) < 1.55
-	return Protocol.make_input(0, move.limit_length(1.0), new_yaw, new_pitch, firing, state.ammo <= 0)
+	return Protocol.make_input(0, move.limit_length(1.0), new_yaw, new_pitch, firing, state.weapon.ammo <= 0)
 
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("pause") and not _connection_lost:
@@ -733,6 +752,7 @@ func clear_automation() -> void:
 
 func _exit_tree() -> void:
 	_pending_actions.clear()
+	_release_local_weapon_trigger()
 	if is_instance_valid(hud):
 		hud.clear_input()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

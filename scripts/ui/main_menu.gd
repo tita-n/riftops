@@ -7,6 +7,8 @@ signal host_requested
 signal join_requested(address: String, port: int)
 signal quit_requested
 
+const Rules = preload("res://scripts/core/match_rules.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 const CYAN := Color("20e3d4")
 const ORANGE := Color("ff5b55")
 const TEXT := Color("d9fbff")
@@ -132,8 +134,13 @@ func _build_ui() -> void:
 	manual.add_child(_label("03  ENGAGE", 16, CYAN))
 	manual.add_child(_label("FIRE button / left mouse · R to reload", 16, TEXT))
 	manual.add_child(HSeparator.new())
-	manual.add_child(_label("VX-9 PULSE RIFLE", 18, TEXT))
-	manual.add_child(_label("12-round magazine · 34 damage · 3 hits per elimination\nFirst to 5 eliminations or highest score at 03:00 wins.\nRespawn: 2.5 s · Spawn protection: 1.5 s", 15, MUTED))
+	var default_weapon := Catalog.default_definition()
+	var hits_to_kill := ceili(Rules.MAX_HEALTH / default_weapon.damage)
+	manual.add_child(_label("%s %s" % [default_weapon.display_name, default_weapon.classification], 18, TEXT))
+	manual.add_child(_label("%d-round magazine · %.0f damage · %d hits per elimination\nFirst to %d eliminations or highest score at %02d:00 wins.\nRespawn: %.1f s · Spawn protection: %.1f s" % [
+		default_weapon.magazine_size, default_weapon.damage, hits_to_kill, Rules.SCORE_LIMIT,
+		floori(Rules.MATCH_DURATION / 60.0), Rules.RESPAWN_DELAY, Rules.SPAWN_PROTECTION,
+	], 15, MUTED))
 	manual.add_child(HSeparator.new())
 	manual.add_child(_label("HOTSPOT SETUP", 16, ORANGE))
 	manual.add_child(_label("One phone hosts its Wi-Fi hotspot. Both phones join it.\nThe host waiting screen shows detected IPv4 candidates; if none\nappear, use the hotspot details. Mobile data/internet is not required.\nKeep UDP 4757 unchanged on both phones.", 15, TEXT))

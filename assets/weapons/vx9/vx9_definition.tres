@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RiftWeaponDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/weapon_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+id = &"vx9"
+display_name = "VX-9"
+classification = "PULSE RIFLE"
+damage = 21.0
+rpm = 850.0
+magazine_size = 32
+reload_time = 1.8
+automatic = true
