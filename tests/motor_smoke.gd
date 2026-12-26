@@ -208,6 +208,10 @@ func _measure_camera() -> void:
 	state.position = Vector3(9, 0.05, 4)
 	state.yaw = 0.0
 	state.pitch = 0.0
+	var target_state: PlayerState = game.rules.players[2]
+	target_state.position = Vector3(9, 0.05, -4)
+	target_state.yaw = PI
+	target_state.pitch = 0.0
 	game._sync_authority_nodes(true)
 	game.set_automation_input(_automation(0.0, 0, false))
 	for index in range(20):
@@ -215,6 +219,15 @@ func _measure_camera() -> void:
 	var open_distance := node.camera.global_position.distance_to(node.camera_rig.global_position)
 	_check(node.camera_rig.get_hit_length() > 4.0 and open_distance > 3.5,
 		"open SpringArm extends camera distance=%.4f hit=%.4f" % [open_distance, node.camera_rig.get_hit_length()])
+	var target_node: RiftPlayer = game.player_nodes[2]
+	var local_screen := node.camera.unproject_position(node.global_position + Vector3(0, 1.2, 0))
+	var target_screen := node.camera.unproject_position(target_node.global_position + Vector3(0, 1.2, 0))
+	var screen_center := node.get_viewport().get_visible_rect().size * 0.5
+	var screen_separation := absf(target_screen.x - local_screen.x)
+	_check(screen_separation > 50.0,
+		"shoulder/focus camera separates operative and target by %.2f px" % screen_separation)
+	_check(target_screen.distance_to(screen_center) < 20.0,
+		"camera focus places lane target near crosshair local=%s target=%s center=%s" % [local_screen, target_screen, screen_center])
 	# Face north with the south wall directly behind the third-person spring.
 	state.position = Vector3(0, 0.05, 17)
 	state.yaw = 0.0

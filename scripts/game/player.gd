@@ -9,6 +9,9 @@ const Protocol = preload("res://scripts/core/protocol.gd")
 const STAND_HEIGHT: float = 1.8
 const CROUCH_HEIGHT: float = 1.25
 const CAPSULE_RADIUS: float = 0.42
+const CAMERA_FOCUS_DISTANCE: float = 10.0
+const HIP_SHOULDER_OFFSET: float = 0.95
+const AIM_SHOULDER_OFFSET: float = 1.15
 
 var player_id: int = -1
 var callsign: String = "OPERATIVE"
@@ -141,7 +144,7 @@ func _build_operator_presentation() -> void:
 func _build_camera() -> void:
 	camera_rig = SpringArm3D.new()
 	camera_rig.name = "ThirdPersonCamera"
-	camera_rig.position = Vector3(0.58, 1.50, 0)
+	camera_rig.position = Vector3(HIP_SHOULDER_OFFSET, 1.50, 0)
 	camera_rig.spring_length = 4.6
 	camera_rig.margin = 0.22
 	camera_rig.collision_mask = 1
@@ -376,10 +379,15 @@ func _update_camera(delta: float) -> void:
 	if not is_instance_valid(camera_rig) or not is_instance_valid(camera):
 		return
 	var weight := 1.0 - exp(-10.0 * delta)
-	var shoulder := 0.82 if motor.aiming else 0.58
+	var shoulder := AIM_SHOULDER_OFFSET if motor.aiming else HIP_SHOULDER_OFFSET
 	var height := 1.18 if motor.crouching else 1.50
 	camera_rig.position = camera_rig.position.lerp(Vector3(shoulder, height, 0), weight)
 	camera_rig.spring_length = lerpf(camera_rig.spring_length, 2.8 if motor.aiming else 4.6, weight)
 	camera.fov = lerpf(camera.fov, 58.0 if motor.aiming else 72.0, weight)
 	var shake := _recoil * (0.006 if motor.aiming else 0.012)
 	camera.position = Vector3(sin(_shake_time * 1.7) * shake, cos(_shake_time) * shake, 0.0)
+	# Converge only the presentation camera on the existing authoritative aim
+	# line. This keeps the shoulder-mounted operative from covering the target;
+	# hitscan direction and network authority still come from PlayerState.
+	var focus_position := global_position + Vector3(0.0, 1.25, 0.0) + get_aim_direction() * CAMERA_FOCUS_DISTANCE
+	camera.look_at(focus_position, Vector3.UP)
