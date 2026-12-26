@@ -20,7 +20,7 @@ No item below is marked PASS merely because a document or placeholder exists.
 | 0.3 | Record exact existing functionality, data flow, gaps, tools and limitations | PASS | `baseline-audit.md`, `architecture.md`, `performance-budget.md` |
 | 0.4 | Establish durable progress and acceptance documents | PASS | This matrix and `progress.md`; update after every milestone |
 | 0.5 | Commit audit before structural refactoring | PASS | P1.0 audit commit `7a63bd1ff90389b1c273f333b0fc508c2e0d9dd4` pushed before P1.1 implementation |
-| 0.6 | Directly review baseline rendered captures | BLOCKED | Baseline PNGs/pixel checks exist but Azure download returns `EOF`; newer Checks-api JPEG transport does not retroactively review these baseline captures |
+| 0.6 | Directly review baseline rendered captures | BLOCKED | Baseline PNGs/pixel checks exist but Azure download returns `EOF`; newer bounded Checks-api WebP transport does not retroactively review these baseline captures |
 
 ## P1.1 — asset pipeline and architecture
 
@@ -34,14 +34,14 @@ No item below is marked PASS merely because a document or placeholder exists.
 | 1.6 | License/provenance register and attribution | IN PROGRESS | Original register/hashes/notices pass; in-game credits and future external records remain |
 | 1.7 | Offline automated asset tests integrated into CI | PASS (PROOF) | Eight stdlib tests plus validator/Godot/socket/APK gates passed in run 50909540569 |
 | 1.8 | Prove pipeline with static model + rigged animated humanoid + weapon + PBR material + sound in Godot and APK | PASS (PROOF) | Godot render/playback and explicit APK content gate passed in run 50689988443 |
-| 1.9 | Incremental architecture with clear authority/presentation/session boundaries | IN PROGRESS | Operator presentation boundary implemented and original solo/ENet tests pass; motor/weapon/camera extraction remains |
+| 1.9 | Incremental architecture with clear authority/presentation/session boundaries | IN PROGRESS | Operator presentation plus deterministic motor/camera boundaries implemented and solo/ENet tests pass; modular weapon extraction remains |
 
 ## P1.2 — Kestrel operator and animation
 
 | ID | Requirement | Status | Acceptance evidence required |
 |---|---|---|---|
-| 2.1 | Production-quality original/licensed rigged Kestrel operator, not primitives/mannequin | IN PROGRESS | Original custom skinned/PBR geometry is integrated; direct review still finds blocky/stylized art and foreshortened rifles; final front/rear/side art acceptance open |
-| 2.2 | Two visually distinct appearance variants sharing compatible rig/collision | PASS (PROOF) | Alpha/Beta gear and palettes directly reviewed; identical 22 joints/rest transforms/attachments and deterministic in-game selection tested |
+| 2.1 | Production-quality original/licensed rigged Kestrel operator, not primitives/mannequin | IN PROGRESS | Original custom skinned/PBR geometry is integrated; latest separated side view was directly reviewed and still finds blocky/stylized art; final front/rear/side art acceptance open |
+| 2.2 | Two visually distinct appearance variants sharing compatible rig/collision | PASS (PROOF) | Alpha/Beta gear and palettes directly reviewed in the separated side view; identical 22 joints/rest transforms/attachments and deterministic in-game selection tested |
 | 2.3 | Convincing idle, locomotion, sprint, jump/air, crouch, slide and aim poses | IN PROGRESS | All required clips change real bone poses; normal-speed gameplay/pose quality and foot planting not yet accepted |
 | 2.4 | Fire, reload, equip/switch, hit/death and respawn presentation | IN PROGRESS | Clips and controller event tests pass, including reload magazine target and death/respawn stow; equip/switch gameplay awaits P1.4 |
 | 2.5 | Smooth transitions/blending and correct feet/hands/weapon attachments | IN PROGRESS | Complete tracks/blends and near-zero aim socket error verified; mid-reload error 0.01395 m; normal-speed/foot review open |
@@ -51,18 +51,18 @@ No item below is marked PASS merely because a document or placeholder exists.
 
 | ID | Requirement | Status | Acceptance evidence required |
 |---|---|---|---|
-| 3.1 | Normal movement target 4.5 m/s | NOT STARTED | Deterministic motor test and gameplay measurement |
-| 3.2 | Sprint target 6.8 m/s | NOT STARTED | Same |
-| 3.3 | Aiming target 3.0 m/s | NOT STARTED | Same |
-| 3.4 | Crouch target 2.3 m/s with appropriate collision/pose | NOT STARTED | Same plus ceiling/collision tests |
-| 3.5 | Slide initial speed approximately 8.0 m/s, duration 0.65 s, cooldown 1.25 s | NOT STARTED | Timing/velocity/collision tests and gameplay recording |
-| 3.6 | Jump height approximately 1.1 m with responsive air control/landing | NOT STARTED | Measured trajectory and collision tests |
-| 3.7 | Improved third-person camera: collision, shoulder/aim behavior, sensitivity and restrained shake | NOT STARTED | Desktop/touch recordings and obstruction tests |
-| 3.8 | Independent multitouch move/look plus sprint/jump/crouch/slide/aim/fire/reload/switch | NOT STARTED | Simultaneous synthetic touch tests and physical-device ergonomics |
-| 3.9 | Touch cancellation, focus loss, pause and connection loss clear stuck input | NOT STARTED | Automated regression tests |
-| 3.10 | Host/client movement remains responsive and convergent | NOT STARTED | Independent-process movement/correction tests; physical hotspot evidence remains separate |
+| 3.1 | Normal movement target 4.5 m/s | PASS (PROOF) | Run 51985387157: real CharacterBody measurement 4.5000/4.5000; integrated/device acceptance remains separate |
+| 3.2 | Sprint target 6.8 m/s | PASS (PROOF) | Same run: 6.8000/6.8000 measured/instantaneous |
+| 3.3 | Aiming target 3.0 m/s | PASS (PROOF) | Same run: 3.0000/3.0000 measured/instantaneous |
+| 3.4 | Crouch target 2.3 m/s with appropriate collision/pose | PASS (PROOF) | 2.3000/2.3000, short capsule and ceiling-blocked standing passed; final pose/normal-speed foot review remains under 2.3/2.5 |
+| 3.5 | Slide initial speed approximately 8.0 m/s, duration 0.65 s, cooldown 1.25 s | PASS (PROOF) | Measured 8.0000 m/s, 0.6667 s at 60 Hz, 1.2500 s cooldown and short capsule; normal-speed recording remains |
+| 3.6 | Jump height approximately 1.1 m with responsive air control/landing | PASS (PROOF) | Real scene 1.1700 m with landing and air-control checks; ENet jump 1.0733 m host / 1.0682 m client; device feel remains |
+| 3.7 | Improved third-person camera: collision, shoulder/aim behavior, sensitivity and restrained shake | PASS (PROOF) | Open/wall distance 4.524/0.780 m, target separation 118.27 px, crosshair error 11.05 px; corrected still directly reviewed; desktop/touch motion recordings remain |
+| 3.8 | Independent multitouch move/look plus sprint/jump/crouch/slide/aim/fire/reload/switch | PASS (PROOF) | Simultaneous synthetic ownership/drag/action tests and three layout sizes passed in 218/218; physical ergonomics not tested |
+| 3.9 | Touch cancellation, focus loss, pause and connection loss clear stuck input | PASS (PROOF) | Focus/pause and real game→HUD connection-cleanup component regressions passed; physical cancellation and independent-process host loss remain |
+| 3.10 | Host/client movement remains responsive and convergent | PASS (PROOF) | Independent-process loopback ENet passed with 0.0844 m correction; physical hotspot and sustained convergence remain separate |
 
-Balance targets are initial values; any deliberate tuning must be documented with test results.
+Balance targets are initial values; tuning and results are recorded in `milestone-p1.3.md`. **P1.3 functional proof is complete at run 51985387157, but no row above constitutes final physical-device, normal-speed motion or integrated-release acceptance.**
 
 ## P1.4 — weapons, combat, audio and effects
 
@@ -113,7 +113,7 @@ Balance targets are initial values; any deliberate tuning must be documented wit
 | 7.5 | Development diagnostics for FPS/frame time/render/resources/network/memory | NOT STARTED | Repeatable local report with build/scene/preset metadata |
 | 7.6 | Functional low/medium graphics presets and frame cap | NOT STARTED | Actual behavior and comparable measurements |
 | 7.7 | Meet agreed frame-time, memory, traffic and APK budgets | BLOCKED FOR FINAL DEVICE PASS | No approved physical Android performance device; desktop/CI measurements still required |
-| 7.8 | Installable ARM64 APK with verified package/signature/permissions | BASELINE PASS / PHASE 1 NOT STARTED | Phase 0 export passed; integrated Phase 1 candidate must be rebuilt and checked |
+| 7.8 | Installable ARM64 APK with verified package/signature/permissions | BASELINE PASS / CANDIDATE PROOF | Run 51985387157 exported and verified ARM64/package/signature/permissions, SHA-256 `114937a23a33eef2c225090e4d7ad4907d9e404d3ffb3bc3b4b4f9d4829a5f0a`; physical installation and integrated RC remain |
 | 7.9 | Physical offline launch, touch and two-phone hotspot validation | BLOCKED | Requires real devices; loopback is not a substitute |
 | 7.10 | Sustained Android GPU, PSS, thermal and five-match stability evidence | BLOCKED | Requires real devices and instrumentation |
 

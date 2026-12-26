@@ -56,11 +56,17 @@ Azure artifact downloads still return `EOF`. A development-only CI transport emi
 
 - Review copy: ignored `build/logs/asset-pipeline-review-full.jpg`, 19,149 bytes, SHA-256 `6503535942417be97d4f5bca37b89f3f9192bde113e80137f0ca5f1edd016ddf`.
 - Direct observation: Alpha cyan/reconnaissance and Beta amber/heavy equipment are visibly distinct; both operators hold their arms at the weapon. The rifles are foreshortened from the current camera, and the custom geometry remains blocky/stylized.
-- **Not accepted from this image:** final production-art quality, convincing normal-speed animation, foot planting, or physical-device rendering. A side-angle/gameplay capture remains required.
+- **Not accepted from this image:** final production-art quality, convincing normal-speed animation, foot planting, or physical-device rendering.
+
+### Latest separated side-angle and gameplay review
+
+Run `51985387157` at evidence commit `1dd0c8f` supplied bounded WebP annotations that were strictly reconstructed, decoded at 960×540 and directly inspected. The opposed side staging shows both Alpha and Beta separately with distinct equipment and outward rifle profiles; the gameplay still shows a complete third-person operative, a separately visible target and non-overlapping ammo/reload controls. Review copies and hashes are recorded in `milestone-p1.3.md`.
+
+The side view uses explicit opposed poses and neutral inspection lighting; it is not normal-speed gameplay. These stills do not accept final production art, convincing motion, foot planting, every hand contact, physical ergonomics or device rendering. Menu and full asset-pipeline PNGs remain artifact-only in the latest transport.
 
 ## Remaining gates / next milestone
 
-- P1.3 implements the specified motor, jump/crouch/slide, camera and independent touch input, with deterministic measurements and side-angle/gameplay evidence.
+- P1.3 functional proof and its remaining device/motion gates are recorded in `milestone-p1.3.md` and `acceptance-matrix.md`.
 - Final art polish, front/rear/side review, normal-speed motion review and target-tier performance remain explicit P1.2/P1.8 gates.
 - No physical Android, hotspot, GPU, PSS or thermal test has occurred.
 - Published Phase 0 `riftops-android-prototype` remains at `d1ba73a` with six original assets; APK ID `908018344`, size 80,050,694 bytes and SHA-256 `b91c0cd7deebe7ba2cb63661df63f7eab98742f5024bf966f888436d5ac05af2` were rechecked unchanged.
