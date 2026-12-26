@@ -40,6 +40,14 @@ func _run() -> void:
 	fill.light_energy = 1.1
 	fill.omni_range = 7.0
 	stage.add_child(fill)
+	# Neutral camera-side inspection light keeps dark PBR gear legible without
+	# changing the gameplay arena or claiming final art-direction acceptance.
+	var inspection_fill := OmniLight3D.new()
+	inspection_fill.position = Vector3(4.0, 3.0, 0.0)
+	inspection_fill.light_color = Color("d9e6ee")
+	inspection_fill.light_energy = 1.6
+	inspection_fill.omni_range = 9.0
+	stage.add_child(inspection_fill)
 	var floor_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(200.0, 200.0)
@@ -99,8 +107,14 @@ func _run() -> void:
 		beta.animation_player.seek(0.325, true)
 	for index in range(4):
 		await process_frame
-	# Side angle makes the -Z rifle barrel and both hand sockets legible.
-	camera.position = Vector3(5.2, 2.1, -0.6)
+	# Opposed side poses prevent the X-separated variants from occluding one
+	# another. Outward rifles keep both barrel profiles and hand sockets legible.
+	alpha.position = Vector3(0.0, 0.0, -0.9)
+	alpha.rotation.y = 0.0
+	beta.position = Vector3(0.0, 0.0, 0.9)
+	beta.rotation.y = PI
+	crate.visible = false
+	camera.position = Vector3(5.2, 2.1, 0.0)
 	camera.look_at(Vector3(0.0, 1.0, 0.0))
 	captured = await _capture("kestrel-locomotion-render.png", true)
 	_check(captured, "imported walk and sprint poses render a nonblank frame")

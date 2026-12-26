@@ -312,11 +312,15 @@ func _layout() -> void:
 	announcement_label.size = Vector2(size.x, 100)
 	respawn_label.position = Vector2(0, size.y * 0.60)
 	respawn_label.size = Vector2(size.x, 50)
-	ammo_label.position = Vector2(size.x - 360, size.y - 260)
-	ammo_label.size = Vector2(330, 50)
-	weapon_label.position = Vector2(size.x - 380, size.y - 208)
-	weapon_label.size = Vector2(350, 30)
 	var scale := _ui_scale()
+	# Keep ammunition above the reload hit target at every supported scale.
+	# The old fixed offset placed the reload button directly on the ammo text.
+	var reload_top := _reload_center().y - _action_radius(&"reload")
+	ammo_label.position = Vector2(size.x - 360, reload_top - 18.0 * scale - 50.0)
+	ammo_label.size = Vector2(330, 50)
+	weapon_label.position = Vector2(size.x - 380, ammo_label.position.y - 34.0)
+	weapon_label.size = Vector2(350, 30)
+	_joystick_radius = 64.0 * scale
 	move_label.position = _move_center() - Vector2(60, 12) * scale
 	move_label.size = Vector2(120, 30) * scale
 	fire_label.position = _fire_center() - Vector2(70, 18) * scale
@@ -409,15 +413,15 @@ func _draw() -> void:
 			draw_line(center + Vector2(0, 18), center + Vector2(0, 7), color, 1.5)
 			draw_circle(center, 1.5, color)
 	if touch_visible and controls_enabled:
+		var scale := _ui_scale()
 		var move_center := _move_center()
-		draw_circle(move_center, 76, Color(0.03, 0.08, 0.13, 0.48))
-		draw_arc(move_center, 76, 0, TAU, 48, Color(0.12, 0.89, 0.83, 0.55), 2.0, true)
+		draw_circle(move_center, 76.0 * scale, Color(0.03, 0.08, 0.13, 0.48))
+		draw_arc(move_center, 76.0 * scale, 0, TAU, 48, Color(0.12, 0.89, 0.83, 0.55), 2.0, true)
 		var knob := move_center
 		if _move_touch >= 0:
 			knob += (_move_current - _move_origin).limit_length(_joystick_radius)
-		draw_circle(knob, 30, Color(0.12, 0.89, 0.83, 0.30))
-		draw_arc(knob, 30, 0, TAU, 32, CYAN, 2.0, true)
-		var scale := _ui_scale()
+		draw_circle(knob, 30.0 * scale, Color(0.12, 0.89, 0.83, 0.30))
+		draw_arc(knob, 30.0 * scale, 0, TAU, 32, CYAN, 2.0, true)
 		var fire_color := ORANGE if is_firing() else Color("b94b52")
 		draw_circle(_fire_center(), 68.0 * scale, Color(fire_color, 0.38))
 		draw_arc(_fire_center(), 68.0 * scale, 0, TAU, 48, fire_color.lightened(0.25), 3.0, true)

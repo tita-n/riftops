@@ -31,6 +31,7 @@ func _run() -> void:
 	_test_snapshot()
 	_test_resources()
 	await _test_multi_touch()
+	await _test_hud_layout()
 	await _test_menu_layout()
 	_write_report()
 	var elapsed := (Time.get_ticks_msec() - started_ms) / 1000.0
@@ -399,6 +400,39 @@ func _test_multi_touch() -> void:
 		approx(hud.look_sensitivity, 0.00675, "sensitivity slider updates look scale")
 		approx(float(config.get("look_sensitivity")), 1.5, "sensitivity slider updates persisted setting")
 		slider.value = previous_sensitivity
+	hud.queue_free()
+	await process_frame
+
+func _test_hud_layout() -> void:
+	current_test = "hud_layout"
+	var hud := load("res://scenes/hud.tscn").instantiate() as RiftHUD
+	root.add_child(hud)
+	await process_frame
+	hud.touch_visible = true
+	for dimensions in [Vector2(1280, 720), Vector2(960, 540), Vector2(640, 360)]:
+		hud.size = dimensions
+		hud._layout()
+		var prefix := "%dx%d" % [int(dimensions.x), int(dimensions.y)]
+		var viewport := Rect2(Vector2.ZERO, dimensions)
+		var ammo_rect := Rect2(hud.ammo_label.position, hud.ammo_label.size)
+		var weapon_rect := Rect2(hud.weapon_label.position, hud.weapon_label.size)
+		var overlaps: Array[String] = []
+		for action in RiftHUD.ACTION_BUTTONS:
+			var radius: float = hud._action_radius(action)
+			var center: Vector2 = hud._action_center(action)
+			var target := Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
+			check(viewport.encloses(target), "%s %s touch target stays on screen" % [prefix, action])
+			if ammo_rect.intersects(target) or weapon_rect.intersects(target):
+				overlaps.append(str(action))
+		check(overlaps.is_empty(), "%s ammo/weapon clear action touch targets %s" % [prefix, str(overlaps)])
+		check(viewport.encloses(ammo_rect) and viewport.encloses(weapon_rect), prefix + " ammunition block stays on screen")
+		var scale: float = hud._ui_scale()
+		var move_radius := 76.0 * scale
+		var move_rect := Rect2(hud._move_center() - Vector2.ONE * move_radius, Vector2.ONE * move_radius * 2.0)
+		var fire_radius := 68.0 * scale
+		var fire_rect := Rect2(hud._fire_center() - Vector2.ONE * fire_radius, Vector2.ONE * fire_radius * 2.0)
+		check(viewport.encloses(move_rect) and viewport.encloses(fire_rect), prefix + " move and fire controls stay on screen")
+		approx(hud._joystick_radius, 64.0 * scale, prefix + " joystick input radius matches drawing scale")
 	hud.queue_free()
 	await process_frame
 

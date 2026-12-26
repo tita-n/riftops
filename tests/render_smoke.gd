@@ -7,6 +7,8 @@ var main: Variant
 var game: Variant
 var failures: int = 0
 var shot_seen: bool = false
+var review_shot_origin: Vector3 = Vector3.ZERO
+var review_shot_end: Vector3 = Vector3.ZERO
 
 func _initialize() -> void:
 	create_timer(45.0).timeout.connect(_watchdog)
@@ -19,6 +21,12 @@ func _watchdog() -> void:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/logs"))
 	root.size = Vector2i(960, 540)
+	# LAN tests run earlier in CI and persist their callsigns. Keep this solo
+	# capture deterministic instead of presenting a test identity as game state.
+	var config := root.get_node_or_null("GameConfig")
+	if config != null:
+		config.set("callsign", "ROOK")
+		config.set("look_sensitivity", 1.0)
 	main = load("res://scenes/main.tscn").instantiate()
 	main.name = "Main"
 	var menu: Variant = main.get_node("MenuLayer/MainMenu")
@@ -112,7 +120,16 @@ func _emit_preview(image: Image) -> void:
 	for index in range(chunk_count):
 		var data := encoded.substr(index * chunk_size, chunk_size)
 		print("::notice::RIFT-GAME-PREVIEW id=combat chunk=%d/%d encoding=webp-base64 data=%s" % [index + 1, chunk_count, data])
-	print("::notice::GAME_RENDER_PREVIEW id=combat bytes=%d chunks=%d width=960 height=540 encoding=webp quality=%.2f" % [payload.size(), chunk_count, quality])
+	var diagnostics := ""
+	if game != null:
+		var local_node: RiftPlayer = game.player_nodes.get(game.local_id)
+		if local_node != null and is_instance_valid(local_node.camera):
+			diagnostics = " local=%s camera=%s spring=%.3f hit=%.3f muzzle=%s shot_origin=%s shot_end=%s" % [
+				local_node.global_position, local_node.camera.global_position,
+				local_node.camera_rig.spring_length, local_node.camera_rig.get_hit_length(),
+				local_node.get_visual_muzzle_position(), review_shot_origin, review_shot_end,
+			]
+	print("::notice::GAME_RENDER_PREVIEW id=combat bytes=%d chunks=%d width=960 height=540 encoding=webp quality=%.2f%s" % [payload.size(), chunk_count, quality, diagnostics])
 
 func _arrange_clear_lane() -> void:
 	var first: PlayerState = game.rules.players[1]
@@ -139,6 +156,9 @@ func _aim_and_fire() -> void:
 
 func _on_combat_event(event: Dictionary) -> void:
 	if event.get("type") == "shot":
+		if not shot_seen:
+			review_shot_origin = event.get("origin", Vector3.ZERO)
+			review_shot_end = event.get("end", Vector3.ZERO)
 		shot_seen = true
 
 func _check(condition: bool, message: String) -> void:
