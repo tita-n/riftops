@@ -136,11 +136,19 @@ func _build_ui() -> void:
 	manual.add_child(HSeparator.new())
 	var default_weapon: RiftWeaponDefinition = Catalog.default_definition()
 	var hits_to_kill := ceili(Rules.MAX_HEALTH / default_weapon.damage)
-	manual.add_child(_label("%s %s" % [default_weapon.display_name, default_weapon.classification], 18, TEXT))
-	manual.add_child(_label("%d-round magazine · %.0f damage · %d hits per elimination\nFirst to %d eliminations or highest score at %02d:00 wins.\nRespawn: %.1f s · Spawn protection: %.1f s" % [
-		default_weapon.magazine_size, default_weapon.damage, hits_to_kill, Rules.SCORE_LIMIT,
-		floori(Rules.MATCH_DURATION / 60.0), Rules.RESPAWN_DELAY, Rules.SPAWN_PROTECTION,
-	], 15, MUTED))
+	var weapon_title := "%s %s" % [default_weapon.display_name, default_weapon.classification]
+	manual.add_child(_label(weapon_title, 18, TEXT))
+	var magazine_text := "%d-round magazine · %.0f damage · %d hits per elimination" % [
+		default_weapon.magazine_size, default_weapon.damage, hits_to_kill,
+	]
+	var score_text := "First to %d eliminations or highest score at %02d:00 wins." % [
+		Rules.SCORE_LIMIT, floori(Rules.MATCH_DURATION / 60.0),
+	]
+	var respawn_text := "Respawn: %.1f s · Spawn protection: %.1f s" % [
+		Rules.RESPAWN_DELAY, Rules.SPAWN_PROTECTION,
+	]
+	var manual_summary := magazine_text + "\n" + score_text + "\n" + respawn_text
+	manual.add_child(_label(manual_summary, 15, MUTED))
 	manual.add_child(HSeparator.new())
 	manual.add_child(_label("HOTSPOT SETUP", 16, ORANGE))
 	manual.add_child(_label("One phone hosts its Wi-Fi hotspot. Both phones join it.\nThe host waiting screen shows detected IPv4 candidates; if none\nappear, use the hotspot details. Mobile data/internet is not required.\nKeep UDP 4757 unchanged on both phones.", 15, TEXT))

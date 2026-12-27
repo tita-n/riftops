@@ -719,7 +719,8 @@ func _bot_input(state: PlayerState, delta: float) -> Dictionary:
 		move = Vector2(strafe, 0.0)
 	var aim_error := absf(wrapf(desired_yaw - new_yaw, -PI, PI))
 	var firing := best_distance < 32.0 and aim_error < 0.13 and fmod(bot_time, 2.4) < 1.55
-	return Protocol.make_input(0, move.limit_length(1.0), new_yaw, new_pitch, firing, state.weapon.ammo <= 0)
+	return Protocol.make_input(
+		0, move.limit_length(1.0), new_yaw, new_pitch, firing, state.weapon.ammo <= 0)
 
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("pause") and not _connection_lost:

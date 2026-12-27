@@ -138,10 +138,14 @@ func _build_hud() -> void:
 	add_child(respawn_label)
 
 	var default_weapon: RiftWeaponDefinition = Catalog.default_definition()
-	ammo_label = _label("%02d / %02d" % [default_weapon.magazine_size, default_weapon.magazine_size], 36, TEXT)
+	ammo_label = _label(
+		"%02d / %02d" % [default_weapon.magazine_size, default_weapon.magazine_size],
+		36, TEXT)
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(ammo_label)
-	weapon_label = _label("%s  //  %s" % [default_weapon.display_name, default_weapon.classification], 14, CYAN)
+	weapon_label = _label(
+		"%s  //  %s" % [default_weapon.display_name, default_weapon.classification],
+		14, CYAN)
 	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(weapon_label)
 	move_label = _label("MOVE", 14, MUTED)

@@ -66,11 +66,30 @@ func _run() -> void:
 			_aim_host_and_fire(true)
 		elif return_lane_arranged:
 			game.set_automation_input({"x": 0.0, "y": 0.0, "fire": false, "reload": false})
-		if remote.score >= 1 and host.score >= 1 and shots >= 8 and hits >= 8 and kills >= 2 and invalid_hit_events == 0:
+		if (
+			remote.score >= 1 and host.score >= 1
+			and shots >= 8 and hits >= 8 and kills >= 2
+			and invalid_hit_events == 0
+		):
 			verified_at = Time.get_ticks_msec()
-			print("LAN_HOST_TEST_PASS peer=%d host_score=%d remote_score=%d host_deaths=%d remote_deaths=%d shots=%d hits=%d kills=%d invalid_hits=%d phase=%d" % [remote_id, host.score, remote.score, host.deaths, remote.deaths, shots, hits, kills, invalid_hit_events, game.rules.phase])
+			var pass_format := (
+				"LAN_HOST_TEST_PASS peer=%d host_score=%d remote_score=%d "
+				+ "host_deaths=%d remote_deaths=%d shots=%d hits=%d kills=%d "
+				+ "invalid_hits=%d phase=%d"
+			)
+			print(pass_format % [
+				remote_id, host.score, remote.score, host.deaths, remote.deaths,
+				shots, hits, kills, invalid_hit_events, game.rules.phase,
+			])
 			continue
-	printerr("LAN_HOST_TEST_FAIL timeout arranged=%s return_lane=%s shots=%d hits=%d kills=%d invalid_hits=%d players=%d phase=%d" % [str(arranged), str(return_lane_arranged), shots, hits, kills, invalid_hit_events, game.rules.players.size(), game.rules.phase])
+	var fail_format := (
+		"LAN_HOST_TEST_FAIL timeout arranged=%s return_lane=%s shots=%d hits=%d "
+		+ "kills=%d invalid_hits=%d players=%d phase=%d"
+	)
+	printerr(fail_format % [
+		str(arranged), str(return_lane_arranged), shots, hits, kills, invalid_hit_events,
+		game.rules.players.size(), game.rules.phase,
+	])
 	quit(1)
 
 func _remote_id() -> int:
