@@ -1,15 +1,19 @@
-# Known limitations — milestone 0.1.0
+# Known limitations — current development / Phase 1 partial
 
+- **Published Phase 0 and current source differ.** The published `riftops-android-prototype` APK remains at `d1ba73a` with legacy VX-9 12-round/34-damage/three-hit rules. Current source defaults to AR-7 30-round/27-damage/four-hit rules; its latest verified candidate is unpublished. Do not use the old APK as evidence of current-source behavior.
 - No physical Android devices are attached to the execution sandbox. Device installation, touch ergonomics, hotspot discovery, real two-phone latency and thermal performance require the manual checklist in `DEVICE_TESTING.md`; automated loopback tests are not a substitute.
-- The supplied checkout contained no design documents beyond the assignment text and a placeholder README. Implemented rules are derived from the explicit milestone requirements and documented in `PRODUCT_SPEC.md`.
+- The supplied checkout contained no design documents beyond the assignment text and a placeholder README. Implemented rules are derived from the explicit milestone requirements and documented in `PRODUCT_SPEC.md`, with current Phase 1 values separated from the historical baseline.
 - The CI APK is debug-signed with an ephemeral key. Produce a release-signed AAB/APK with a privately held upload key before store distribution.
 - LAN requires a numeric host IPv4 address; there is no UDP broadcast discovery, mDNS, internet relay, NAT traversal or cloud matchmaking.
 - Exactly two players are supported (host + one client). There are no teams, spectators, host migration or reconnect/session restoration.
 - The host is authoritative for movement, raycasts, damage, ammunition, score and match state. Clients predict local movement and interpolate remote actors. This is LAN-oriented synchronization, not lag compensation or cheat-proof competitive networking.
-- One hitscan rifle, one arena and one offline bot difficulty are included. Headshots, pickups, additional weapons, maps, persistent progression and accounts are outside this milestone.
-- Audio and meshes are original procedural primitives/effects, intended for a functional prototype rather than final art direction.
+- Only AR-7 is player-facing in the current P1.4 slice. VX-9/P-11 shared definitions and isolated runtime/semi-auto state exist, but switch input is intentionally ignored, no selection RPC/wire behavior exists, and distinct models/handling/audio are pending. Only active weapon state ticks and mirrors; holstered timelines are not yet synchronized.
+- Authoritative aiming still uses the body/aim ray. The required two-stage camera-target then actual-muzzle-path/cover evaluation is not implemented; cosmetic muzzle positions and render metrics do not prove it.
+- One arena and one offline bot difficulty are included. Headshots, pickups, additional maps, persistent progression and accounts are outside the current slice.
+- Audio and meshes are original procedural/primitive assets, intended for a functional prototype rather than final art direction. Distinct weapon audio, ambience, buses and bounded-mix validation remain incomplete.
+- Effects use short-lived per-shot allocations with timed cleanup and `max_polyphony=4`; this is not a demonstrated pool. Five-match growth, high-rate cosmetic/traffic bounds and target-tier performance remain unmeasured.
 - Android 7.0 (API 24) is the minimum; the export targets API 35 and arm64 only. No 32-bit or emulator x86 APK is produced by the pinned preset and CI rejects unexpected native ABIs.
-- Render CI uses Xvfb with Mesa software OpenGL and automated nonblank-pixel checks. It is not an Android GPU benchmark, a physical display review or a measured frame-rate result.
-- Compact menu geometry and logical touch-target sizes are automated, but real screen density, grip, glare and multi-touch ergonomics still require the device checklist.
+- Render CI uses Xvfb with Mesa software OpenGL. Bounded combat/Kestrel previews were strictly decoded and directly reviewed, but this is not an Android GPU benchmark, physical display review, normal-speed motion review or measured frame-rate result.
+- Compact menu/HUD geometry and logical touch-target sizes are automated, but real screen density, grip, glare and multi-touch ergonomics still require the device checklist. A visible `SWITCH` button does not imply working selection.
 - Host IPv4 candidates depend on Android exposing the relevant interface to Godot. There is no automatic hotspot-address selection or LAN discovery; verify the address before joining.
-- Every CI APK is signed with a new ephemeral debug key. Uninstall an earlier CI prototype before installing a newer build, and verify the SHA-256 attached to the exact release.
+- Every CI APK is signed with a new ephemeral debug key. Uninstall an earlier CI prototype before installing a newer build, and verify the SHA-256 attached to the exact candidate.

@@ -2,7 +2,21 @@
 
 ## Source and scope
 
-The assigned checkout at base commit `e59ee4b178c33cc549f23b218b690352d3c679e2` contained only `# riftops` in README.md. No separate design documents, issues, assets or alternate branches were present. This document therefore derives only from the assignment's explicit first-milestone requirements; unspecified values are prototype defaults, not claims about missing documents.
+The assigned checkout at base commit `e59ee4b178c33cc549f23b218b690352d3c679e2` contained only `# riftops` in README.md. No separate design documents, issues, assets or alternate branches were present. The baseline below therefore derives only from the assignment's explicit first-milestone requirements; unspecified values are prototype defaults, not claims about missing documents. Later Phase 1 values come from the explicit phase directive and are separated in the current overlay.
+
+## Current development overlay — P1.4 partial at `952a3f5`
+
+The tables below preserve the **Phase 0 baseline**, not the current source defaults. Current development and the published APK must not be conflated:
+
+| Area | Current source / unpublished candidate | Published Phase 0 release |
+|---|---|---|
+| Default combat | AR-7: 27 damage, 650 RPM, 30 rounds, 2.1 s reload; four hits per 100-HP elimination | VX-9: 34 damage, 0.22 s interval, 12 rounds, 1.35 s reload; three hits |
+| Other weapons | VX-9 `21`/`850`/`32`/`1.8 s` and P-11 `29`/`400`/`15`/`1.4 s` definitions/runtime tests exist; selection and distinct presentations are incomplete | No additional weapon definitions |
+| Movement | Normal 4.5 m/s, sprint 6.8, aim 3.0, crouch 2.3; jump/slide/camera/touch regressions passed | Original 5.4 m/s movement baseline |
+| Protocol | v2 with validated action state and additive/defaulted active-weapon snapshot fields; switch input remains ignored | v1 baseline |
+| Acceptance | Partial P1.4 functional proof at run `52179040716`; no device/final-art/performance/integrated-RC acceptance | Phase 0 baseline evidence only |
+
+See `phase1/acceptance-matrix.md` and `phase1/milestone-p1.4.md` for governing current requirements and exact evidence.
 
 ## Product goals
 
@@ -12,9 +26,9 @@ The assigned checkout at base commit `e59ee4b178c33cc549f23b218b690352d3c679e2` 
 4. Fedora Linux is the development target. Godot 4.x with GDScript is preferred, with ENet subject to technical validation.
 5. Source, configuration, original assets, automated evidence, build logs, an installable APK where supported, and honest limitations accompany the implementation.
 
-## Milestone acceptance criteria
+## Phase 0 milestone acceptance criteria — historical baseline
 
-| Requirement | Prototype implementation |
+| Requirement | Phase 0 prototype implementation |
 |---|---|
 | Third-person 3D arena | 36 m bounded arena, primitive-mesh architecture/cover, four spawn pads, directional/omni lighting |
 | Movement and camera | CharacterBody3D, acceleration/gravity/collision, collision-safe SpringArm3D camera |
@@ -30,7 +44,7 @@ The assigned checkout at base commit `e59ee4b178c33cc549f23b218b690352d3c679e2` 
 | Offline play | Solo mode with local bot; no runtime downloads or account system |
 | Android deliverable | Arm64 debug APK via pinned Godot/Android toolchain when CI export succeeds |
 
-## Prototype rule defaults
+## Phase 0 prototype rule defaults — historical baseline
 
 - Match countdown: 3 s.
 - Match duration: 180 s.
@@ -41,6 +55,6 @@ The assigned checkout at base commit `e59ee4b178c33cc549f23b218b690352d3c679e2` 
 - Input timeout: 0.75 s, after which remote movement/fire intent is cleared.
 - Maximum callsign length: 12 characters; protocol version: 1.
 
-## Out of scope for this milestone
+## Out of scope for the Phase 0 milestone
 
 Additional maps/weapons, teams, headshots, pickups, progression, matchmaking, service discovery, internet relay, host migration, spectators, more than two players, production signing/store release, and final-art production. These are recorded as limitations rather than silently represented as complete.

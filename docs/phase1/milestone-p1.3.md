@@ -60,6 +60,6 @@ Direct observations:
 
 - P1.2 final art, complete normal-speed motion/foot review and target-tier animation cost remain open.
 - P1.3 physical touch cancellation/ergonomics, real hotspot/host-loss behavior and sustained device convergence remain open. Loopback and synthetic cleanup are not substitutes.
-- Next implementation milestone is P1.4 modular weapons/combat/audio/effects under `acceptance-matrix.md`; preserve the current 218 checks, authoritative combat and ENet behavior.
+- At this historical P1.3 checkpoint, the next milestone was P1.4 modular weapons/combat/audio/effects under `acceptance-matrix.md`, preserving the then-current 218 checks. P1.4 subsequently gained bounded partial proof and a 349-check suite; see `milestone-p1.4.md` for current status.
 - No physical Android, emulator, hotspot, GPU, PSS or thermal test has occurred.
 - Published Phase 0 `riftops-android-prototype` remains unchanged at `d1ba73a`; APK asset ID `908018344`, SHA-256 `b91c0cd7deebe7ba2cb63661df63f7eab98742f5024bf966f888436d5ac05af2`. No tag or release was mutated.
