@@ -11,6 +11,18 @@ extends Resource
 @export var reload_time: float = 0.0
 @export var automatic: bool = true
 
+func _init(weapon_id: StringName = &"", weapon_name: String = "", weapon_class: String = "",
+		damage_value: float = 0.0, rpm_value: float = 0.0, magazine_capacity: int = 0,
+		reload_seconds: float = 0.0, is_automatic: bool = true) -> void:
+	id = weapon_id
+	display_name = weapon_name
+	classification = weapon_class
+	damage = damage_value
+	rpm = rpm_value
+	magazine_size = magazine_capacity
+	reload_time = reload_seconds
+	automatic = is_automatic
+
 func fire_interval() -> float:
 	return 60.0 / maxf(rpm, 0.001)
 

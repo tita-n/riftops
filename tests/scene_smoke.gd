@@ -48,7 +48,7 @@ func _run() -> void:
 			break
 	_check(game.rules.players[1].score == 1, "real physics raycasts award a kill point")
 	_check(game.rules.players[2].deaths == 1, "real raycast elimination records death")
-	var hits_to_kill := ceili(Rules.MAX_HEALTH / Catalog.AR7.damage)
+	var hits_to_kill := ceili(Rules.MAX_HEALTH / Catalog.ar7.damage)
 	_check(shots >= hits_to_kill and hits >= hits_to_kill and kills >= 1, "shot/hit/kill events observed")
 	_check(hits == hits_to_kill and is_equal_approx(hit_damage_sum, Rules.MAX_HEALTH), "first real AR-7 elimination applies four hits and 100 damage")
 	_check(invalid_hit_events == 0, "real hit events carry bounded AR-7 damage and weapon identity")
@@ -116,7 +116,7 @@ func _on_combat_event(event: Dictionary) -> void:
 			hits += 1
 			var damage := float(event.get("damage", -1.0))
 			hit_damage_sum += damage
-			if damage <= 0.0 or damage > Catalog.AR7.damage or str(event.get("weapon", "")) != "ar7":
+			if damage <= 0.0 or damage > Catalog.ar7.damage or str(event.get("weapon", "")) != "ar7":
 				invalid_hit_events += 1
 		"kill":
 			kills += 1

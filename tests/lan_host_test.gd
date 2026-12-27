@@ -116,7 +116,7 @@ func _on_combat_event(event: Dictionary) -> void:
 		"hit":
 			hits += 1
 			var damage := float(event.get("damage", -1.0))
-			if damage <= 0.0 or damage > Catalog.AR7.damage or str(event.get("weapon", "")) != "ar7":
+			if damage <= 0.0 or damage > Catalog.ar7.damage or str(event.get("weapon", "")) != "ar7":
 				invalid_hit_events += 1
 		"kill":
 			kills += 1

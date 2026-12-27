@@ -5,6 +5,7 @@ const Protocol = preload("res://scripts/core/protocol.gd")
 const Rules = preload("res://scripts/core/match_rules.gd")
 const PlayerStateScript = preload("res://scripts/core/player_state.gd")
 const Catalog = preload("res://scripts/core/weapon_catalog.gd")
+const DefinitionScript = preload("res://scripts/core/weapon_definition.gd")
 const WeaponRuntime = preload("res://scripts/core/weapon_runtime.gd")
 const Motor = preload("res://scripts/game/character_motor.gd")
 const ConfigScript = preload("res://scripts/autoload/game_config.gd")
@@ -212,6 +213,7 @@ func _test_weapon_definitions() -> void:
 		check(definition != null, "%s definition loads" % weapon_id)
 		if definition == null:
 			continue
+		check(definition.get_script() == DefinitionScript, "%s uses the explicit definition script" % weapon_id)
 		equal(definition.id, weapon_id, "%s stable identity" % weapon_id)
 		equal(definition.display_name, values[0], "%s display name" % weapon_id)
 		equal(definition.classification, values[1], "%s classification" % weapon_id)
@@ -231,7 +233,7 @@ func _test_weapon_definitions() -> void:
 	check(first.weapon.try_fire(true, true), "runtime isolation setup fires")
 	equal(first.weapon.ammo, 29, "first player consumes own ammunition")
 	equal(second.weapon.ammo, 30, "second player ammunition is unchanged")
-	equal(Catalog.AR7.magazine_size, 30, "runtime fire does not mutate shared definition")
+	equal(Catalog.ar7.magazine_size, 30, "runtime fire does not mutate shared definition")
 	check(first.equip_weapon(&"p11"), "state primitive can select a known owned runtime")
 	equal(first.active_weapon_id, &"p11", "active weapon identity changes")
 	equal(first.weapon.ammo, 15, "P-11 starts with its own full magazine")
@@ -287,7 +289,7 @@ func _test_weapon() -> void:
 	equal(second.weapon.ammo, 11, "second reload does not inherit first player's completion")
 	approx(second.weapon.reload_remaining, 0.2, "second reload retains independent remaining time", 0.0001)
 	independent.tick(0.21)
-	equal(second.weapon.ammo, Catalog.VX9.magazine_size, "second reload completes to VX-9 capacity on its own timeline")
+	equal(second.weapon.ammo, Catalog.vx9.magazine_size, "second reload completes to VX-9 capacity on its own timeline")
 
 func _test_weapon_cadence() -> void:
 	current_test = "weapon_cadence"
@@ -334,7 +336,7 @@ func _test_semi_automatic() -> void:
 	check(not rules.try_fire(shooter, false), "P-11 rejects held input without a press edge")
 	check(rules.try_fire(shooter, true), "P-11 fires on initial press edge")
 	equal(shooter.weapon.ammo, 14, "P-11 press consumes one round")
-	rules.tick(Catalog.P11.fire_interval() + 0.01)
+	rules.tick(Catalog.p11.fire_interval() + 0.01)
 	check(not rules.try_fire(shooter, false), "held P-11 trigger does not repeat after cooldown")
 	check(not rules.try_fire(shooter, true), "P-11 latch rejects duplicate edge until release")
 	shooter.weapon.release_trigger()
@@ -342,7 +344,7 @@ func _test_semi_automatic() -> void:
 	equal(shooter.weapon.ammo, 13, "second distinct P-11 press consumes one round")
 	var automatic: PlayerState = rules.players[2]
 	check(rules.try_fire(automatic, false), "automatic weapon accepts held input without an edge")
-	rules.tick(Catalog.AR7.fire_interval() + 0.01)
+	rules.tick(Catalog.ar7.fire_interval() + 0.01)
 	check(rules.try_fire(automatic, false), "automatic weapon repeats while held after cooldown")
 
 func _test_damage_and_respawn() -> void:
@@ -379,7 +381,7 @@ func _test_damage_and_respawn() -> void:
 	rules.tick(0.2)
 	check(target.alive, "target respawns after delay")
 	equal(target.health, 100.0, "respawn restores health")
-	equal(target.weapon.ammo, Catalog.AR7.magazine_size, "respawn restores active magazine")
+	equal(target.weapon.ammo, Catalog.ar7.magazine_size, "respawn restores active magazine")
 	approx(target.spawn_protection, Rules.SPAWN_PROTECTION, "respawn grants protection")
 	target.spawn_protection = 0.0
 	attacker.equip_weapon(&"vx9")
@@ -402,7 +404,7 @@ func _test_match_completion() -> void:
 	var rules := _live_rules()
 	var attacker: PlayerState = rules.players[1]
 	var target: PlayerState = rules.players[2]
-	var shots_to_kill := ceili(Rules.MAX_HEALTH / Catalog.AR7.damage)
+	var shots_to_kill := ceili(Rules.MAX_HEALTH / Catalog.ar7.damage)
 	equal(shots_to_kill, 4, "AR-7 requires four hits per elimination")
 	for index in range(Rules.SCORE_LIMIT):
 		target.alive = true
@@ -490,9 +492,6 @@ func _test_resources() -> void:
 		"res://scripts/core/weapon_definition.gd",
 		"res://scripts/core/weapon_runtime.gd",
 		"res://scripts/core/weapon_catalog.gd",
-		"res://assets/weapons/ar7/ar7_definition.tres",
-		"res://assets/weapons/vx9/vx9_definition.tres",
-		"res://assets/weapons/p11/p11_definition.tres",
 	]
 	for path in paths:
 		check(ResourceLoader.exists(path), "resource exists: " + path)

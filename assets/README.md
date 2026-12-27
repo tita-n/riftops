@@ -35,8 +35,6 @@ The producer and validator use only the Python standard library. `rig.py` suppli
 
 ## P1.4 shared weapon definitions
 
-- `weapons/ar7/ar7_definition.tres`: AR-7 assault rifle, 27 damage, 650 RPM, 30 rounds, 2.1 s reload, automatic.
-- `weapons/vx9/vx9_definition.tres`: VX-9 pulse rifle, 21 damage, 850 RPM, 32 rounds, 1.8 s reload, automatic.
-- `weapons/p11/p11_definition.tres`: P-11 semi-auto pistol, 29 damage, 400 RPM, 15 rounds, 1.4 s reload, press-edge fire mode.
+`scripts/core/weapon_catalog.gd` explicitly constructs three original shared `RiftWeaponDefinition` Resources: AR-7 (27 damage, 650 RPM, 30 rounds, 2.1 s reload, automatic), VX-9 (21, 850 RPM, 32, 1.8 s, automatic), and P-11 (29, 400 RPM, 15, 1.4 s, press-edge semi-automatic). They introduce no additional art/audio assets or runtime downloads.
 
-These original deterministic Resources contain shared mechanics only; ammunition, cooldown, reload timers and trigger latches belong to per-player `RiftWeaponRuntime` instances under `scripts/core/`. The generator emits the `.tres` files and their provenance records, and the stdlib suite compares every committed definition byte-for-byte with its source specification. AR-7 is the current default; definition presence does not claim weapon selection, distinct VX-9/P-11 models, two-stage aiming or final visual acceptance.
+The shared Resources contain mechanics only; ammunition, cooldown, reload timers and trigger latches belong to per-player `RiftWeaponRuntime` instances under `scripts/core/`. Explicit construction avoids dependence on editor custom-resource class-cache state during normal game startup. AR-7 is the current default; definition presence does not claim weapon selection, distinct VX-9/P-11 models, two-stage aiming or final visual acceptance.
