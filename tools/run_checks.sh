@@ -24,6 +24,7 @@ run_checked() {
   cat "$log"
   if [ "$rc" -ne 0 ]; then
     annotate_errors "$log"
+    printf '::error::STEP_DIAGNOSTIC name=%s rc=%d log=%s\n' "$name" "$rc" "$log"
     echo "::error::$name exited with $rc"
     echo "$name exited with $rc" >&2
     return "$rc"

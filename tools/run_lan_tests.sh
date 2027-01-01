@@ -22,6 +22,8 @@ run_pair() {
   local host_rc=$?
   if [ "$host_rc" -ne 0 ] || [ "$client_rc" -ne 0 ] || \
      ! grep -q "$host_pass" "$host_log" || ! grep -q "$client_pass" "$client_log"; then
+    printf '::error::LAN_PAIR_DIAGNOSTIC host_rc=%d client_rc=%d host_log=%s client_log=%s\n' \
+      "$host_rc" "$client_rc" "$host_log" "$client_log"
     printf '\n--- %s ---\n' "$host_log"
     cat "$host_log"
     printf '\n--- %s ---\n' "$client_log"
