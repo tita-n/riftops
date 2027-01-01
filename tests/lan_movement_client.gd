@@ -99,7 +99,7 @@ func _run() -> void:
 				route_corrections.size(), str(local.position), str(node.global_position),
 			])
 			for segment in ["sprint", "turn", "stop"]:
-				var values: Array[float] = segment_corrections[segment]
+				var values: Array = segment_corrections[segment]
 				var segment_stats := _summarize(values)
 				print("LAN_MOVEMENT_SEGMENT segment=%s median=%.4f p95=%.4f max=%.4f samples=%d" % [
 					segment, float(segment_stats["median"]), float(segment_stats["p95"]),
@@ -117,10 +117,10 @@ func _run() -> void:
 	printerr("LAN_MOVEMENT_CLIENT_FAIL timeout status=%s" % game.status_text)
 	quit(1)
 
-func _summarize(values: Array[float]) -> Dictionary:
+func _summarize(values: Array) -> Dictionary:
 	if values.is_empty():
 		return {"median": 0.0, "p95": 0.0, "max": 0.0}
-	var ordered: Array[float] = values.duplicate()
+	var ordered: Array = values.duplicate()
 	ordered.sort()
 	var middle := int(ordered.size() / 2)
 	var median := ordered[middle] if ordered.size() % 2 == 1 else (ordered[middle - 1] + ordered[middle]) * 0.5

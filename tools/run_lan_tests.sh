@@ -24,6 +24,10 @@ run_pair() {
      ! grep -q "$host_pass" "$host_log" || ! grep -q "$client_pass" "$client_log"; then
     printf '::error::LAN_PAIR_DIAGNOSTIC host_rc=%d client_rc=%d host_log=%s client_log=%s\n' \
       "$host_rc" "$client_rc" "$host_log" "$client_log"
+    grep -E 'LAN_|SCRIPT ERROR|ERROR:' "$host_log" 2>/dev/null | tail -35 | \
+      while IFS= read -r line; do printf '::error::LAN_HOST_TAIL %s\n' "$line"; done
+    grep -E 'LAN_|SCRIPT ERROR|ERROR:' "$client_log" 2>/dev/null | tail -35 | \
+      while IFS= read -r line; do printf '::error::LAN_CLIENT_TAIL %s\n' "$line"; done
     printf '\n--- %s ---\n' "$host_log"
     cat "$host_log"
     printf '\n--- %s ---\n' "$client_log"
