@@ -39,6 +39,14 @@ fi
 echo 'LAN_MOVEMENT_INTEGRATION_RESULT PASS'
 sleep 0.2
 
+if ! run_pair lan_loadout_host.gd lan_loadout_client.gd \
+  build/logs/lan-loadout-host.log build/logs/lan-loadout-client.log LAN_LOADOUT_HOST_PASS LAN_LOADOUT_CLIENT_PASS; then
+  echo 'LAN_LOADOUT_INTEGRATION_RESULT FAIL'
+  exit 1
+fi
+echo 'LAN_LOADOUT_INTEGRATION_RESULT PASS'
+sleep 0.2
+
 if ! run_pair lan_host_test.gd lan_client_test.gd \
   build/logs/lan-host.log build/logs/lan-client.log LAN_HOST_TEST_PASS LAN_CLIENT_TEST_PASS; then
   echo 'LAN_INTEGRATION_RESULT FAIL combat pair'
@@ -47,6 +55,8 @@ fi
 
 if grep -q 'LAN_MOVEMENT_HOST_PASS' build/logs/lan-movement-host.log && \
    grep -q 'LAN_MOVEMENT_CLIENT_PASS' build/logs/lan-movement-client.log && \
+   grep -q 'LAN_LOADOUT_HOST_PASS' build/logs/lan-loadout-host.log && \
+   grep -q 'LAN_LOADOUT_CLIENT_PASS' build/logs/lan-loadout-client.log && \
    grep -q 'LAN_HOST_TEST_PASS' build/logs/lan-host.log && \
    grep -q 'LAN_CLIENT_TEST_PASS' build/logs/lan-client.log; then
   echo 'LAN_INTEGRATION_RESULT PASS'

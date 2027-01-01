@@ -321,7 +321,7 @@ func _test_loadout_switching() -> void:
 	isolated.ammo = 4
 	check(isolated.request_reload(true, true), "isolated holstered reload setup starts")
 	isolated.tick(0.2, true, false)
-	approx(isolated.reload_remaining, 1.6, "runtime tick freezes reload when holstered")
+	approx(isolated.reload_remaining, 1.8, "runtime tick freezes reload when holstered")
 	# Switching twice must not reset the absolute fire schedule. Clear only the
 	# equip gate in this isolated assertion so the cooldown itself is observable.
 	var cadence_rules := _live_rules()
