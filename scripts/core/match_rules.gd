@@ -86,10 +86,10 @@ func tick(delta: float) -> void:
 		state.last_input_age += delta
 		for weapon_id in state.weapon_states:
 			var runtime: RiftWeaponRuntime = state.weapon_states[weapon_id]
-			var active := runtime == state.weapon
+			var active: bool = runtime == state.weapon
 			if active and phase == Phase.PLAYING and state.alive:
 				runtime.tick_equip(delta)
-			var can_reload := active and phase == Phase.PLAYING and state.alive and runtime.equip_remaining <= 0.0
+			var can_reload: bool = active and phase == Phase.PLAYING and state.alive and runtime.equip_remaining <= 0.0
 			if runtime.tick(delta, state.alive, can_reload):
 				record_event({
 					"type": "reloaded",
@@ -122,10 +122,10 @@ func request_switch(state: PlayerState) -> bool:
 		return false
 	if players[state.peer_id] != state:
 		return false
-	var target := Catalog.SIDEARM if state.active_weapon_id != Catalog.SIDEARM else state.primary_weapon_id
+	var target: StringName = Catalog.SIDEARM if state.active_weapon_id != Catalog.SIDEARM else state.primary_weapon_id
 	if target == state.active_weapon_id or not state.loadout.has(target):
 		return false
-	var previous := state.active_weapon_id
+	var previous: StringName = state.active_weapon_id
 	if not state.equip_weapon(target):
 		return false
 	record_event({
@@ -144,7 +144,8 @@ func try_fire(state: PlayerState, trigger_edge: bool = true) -> bool:
 	if state.weapon.ammo <= 0:
 		request_reload(state)
 		return false
-	var fired := state.weapon.try_fire(playing, state.alive, trigger_edge, state.weapon.equip_remaining <= 0.0)
+	var fired: bool = state.weapon.try_fire(
+		playing, state.alive, trigger_edge, state.weapon.equip_remaining <= 0.0)
 	if fired and state.weapon.ammo == 0:
 		request_reload(state)
 	return fired

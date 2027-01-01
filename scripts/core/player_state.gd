@@ -76,7 +76,7 @@ func equip_weapon(weapon_id: StringName) -> bool:
 		return false
 	if active_weapon_id == weapon_id and weapon == weapon_states[weapon_id]:
 		return true
-	var outgoing := weapon
+	var outgoing: RiftWeaponRuntime = weapon
 	outgoing.release_trigger()
 	outgoing.cancel_reload()
 	active_weapon_id = weapon_id
@@ -204,15 +204,15 @@ func apply_snapshot(data: Dictionary) -> void:
 	slide_cooldown = maxf(0.0, float(data.get("sc", 0.0)))
 
 func _apply_runtime_snapshot(runtime: RiftWeaponRuntime, data: Dictionary) -> void:
-	var ammo_value := runtime.ammo
+	var ammo_value: int = runtime.ammo
 	var raw_ammo: Variant = data.get("a", ammo_value)
 	if raw_ammo is int or raw_ammo is float:
 		ammo_value = clampi(int(raw_ammo), 0, runtime.definition.magazine_size)
-	var cooldown := _nonnegative_snapshot_number(data, "fc", 0.0)
-	var reload_left := _nonnegative_snapshot_number(data, "rl", runtime.reload_remaining)
-	var reload_fallback := runtime.definition.reload_time if reload_left > 0.0 else 0.0
-	var reload_total := _nonnegative_snapshot_number(data, "rd", reload_fallback)
-	var equip_left := _nonnegative_snapshot_number(data, "eq", 0.0)
+	var cooldown: float = _nonnegative_snapshot_number(data, "fc", 0.0)
+	var reload_left: float = _nonnegative_snapshot_number(data, "rl", runtime.reload_remaining)
+	var reload_fallback: float = runtime.definition.reload_time if reload_left > 0.0 else 0.0
+	var reload_total: float = _nonnegative_snapshot_number(data, "rd", reload_fallback)
+	var equip_left: float = _nonnegative_snapshot_number(data, "eq", 0.0)
 	runtime.apply_mirrored_state(ammo_value, cooldown, reload_left, reload_total, equip_left)
 
 func _nonnegative_snapshot_number(data: Dictionary, key: String, fallback: float) -> float:
