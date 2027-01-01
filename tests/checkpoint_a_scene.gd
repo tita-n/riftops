@@ -23,7 +23,7 @@ func _run() -> void:
 	var config: Variant = root.get_node("GameConfig")
 	config.session_mode = ConfigScript.SessionMode.SOLO
 	config.callsign = "CHECK_A"
-	config.primary_weapon = Catalog.vx9
+	config.primary_weapon = Catalog.vx9.id
 	game = load("res://scenes/game.tscn").instantiate()
 	game.name = "CheckpointAGame"
 	game.combat_event.connect(_on_combat_event)

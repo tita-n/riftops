@@ -548,6 +548,7 @@ func _test_snapshot() -> void:
 	original.weapon.apply_mirrored_state(7, 0.04, 0.5, 1.8)
 	original.score = 3
 	original.deaths = 2
+	original.last_input_sequence = 42
 	original.alive = false
 	original.respawn_remaining = 1.25
 	original.yaw = 0.75
@@ -566,6 +567,7 @@ func _test_snapshot() -> void:
 	approx(mirrored.weapon.reload_duration, 1.8, "snapshot reload duration round-trip")
 	equal(mirrored.score, 3, "snapshot score round-trip")
 	equal(mirrored.deaths, 2, "snapshot deaths round-trip")
+	equal(mirrored.last_input_sequence, 42, "snapshot input sequence round-trip")
 	check(not mirrored.alive, "snapshot alive flag round-trip")
 	approx(mirrored.respawn_remaining, 1.25, "snapshot respawn timer round-trip")
 	equal(mirrored.motor_flags, original.motor_flags, "snapshot motor flags round-trip")

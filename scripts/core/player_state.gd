@@ -140,6 +140,7 @@ func to_snapshot(viewer_id: int = -1) -> Dictionary:
 		"l": alive,
 		"rs": respawn_remaining,
 		"sp": spawn_protection,
+		"seq": last_input_sequence,
 		"b": is_bot,
 		"mf": motor_flags,
 		"sr": slide_remaining,
@@ -172,6 +173,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	alive = bool(data.get("l", alive))
 	respawn_remaining = float(data.get("rs", respawn_remaining))
 	spawn_protection = float(data.get("sp", spawn_protection))
+	last_input_sequence = int(data.get("seq", last_input_sequence))
 	is_bot = bool(data.get("b", is_bot))
 	var raw_primary: Variant = data.get("pr", "")
 	if raw_primary is String or raw_primary is StringName:
