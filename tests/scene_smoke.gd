@@ -45,7 +45,8 @@ func _run() -> void:
 		await physics_frame
 		if game.rules.players[1].weapon.equip_remaining <= 0.0:
 			break
-	_check(game.rules.players[1].weapon.equip_remaining <= 0.0, "initial equip completes in live scene")
+	_check(game.rules.players[1].weapon.equip_remaining <= 0.0,
+		"initial equip completes in live scene")
 	_arrange_combatants()
 	for index in range(180):
 		_aim_and_fire(true)

@@ -16,6 +16,8 @@ const SHOT_RANGE: float = 80.0
 const WORLD_MASK: int = 1
 const WORLD_AND_PLAYER_MASK: int = 3
 
+var ready_players: Dictionary = {}
+
 @onready var arena: RiftArena = $Arena
 @onready var players_root: Node3D = $Players
 @onready var effects: RiftEffects = $Effects
@@ -25,7 +27,6 @@ var rules := Rules.new()
 var client_states: Dictionary = {}
 var player_nodes: Dictionary = {}
 var remote_inputs: Dictionary = {}
-var ready_players: Dictionary = {}
 var is_authority: bool = true
 var local_id: int = 1
 var status_text: String = "INITIALIZING"
@@ -469,7 +470,8 @@ func _sample_local_input(delta: float) -> Dictionary:
 			_pending_actions.append({"edges": edge_flags, "action": _action_sequence})
 			if _pending_actions.size() > 16:
 				_pending_actions.pop_front()
-			if (edge_flags & Protocol.ACTION_SWITCH) != 0 and local_id > 0 and multiplayer.has_multiplayer_peer():
+			if (edge_flags & Protocol.ACTION_SWITCH) != 0 and local_id > 0 \
+					and multiplayer.has_multiplayer_peer():
 				# Reliable delivery covers a dropped unreliable input packet. The host
 				# deduplicates this id against the ordinary input edge.
 				rpc_id(1, "request_switch", {"v": Protocol.VERSION, "action": _action_sequence})

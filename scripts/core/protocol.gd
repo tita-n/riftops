@@ -94,8 +94,11 @@ static func sanitize_input(packet: Dictionary) -> Dictionary:
 		clean["ap"] = packet["ap"]
 	return clean
 
-static func make_input(sequence: int, move: Vector2, yaw: float, pitch: float, firing: bool, reloading: bool,
-		action_flags: int = 0, edge_flags: int = 0, action_id: int = 0, aim_point: Variant = null) -> Dictionary:
+static func make_input(
+		sequence: int, move: Vector2, yaw: float, pitch: float,
+		firing: bool, reloading: bool, action_flags: int = 0,
+		edge_flags: int = 0, action_id: int = 0,
+		aim_point: Variant = null) -> Dictionary:
 	if move.length() > 1.0:
 		move = move.normalized()
 	var edges := edge_flags & EDGE_ACTION_MASK

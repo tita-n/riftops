@@ -351,7 +351,8 @@ func get_muzzle_position() -> Vector3:
 func get_camera_aim_point(max_range: float) -> Vector3:
 	## Stage one: the actual camera ray chooses a point. Stage two is performed by
 	## the host from its own muzzle; this function never chooses a hitscan origin.
-	var fallback := get_authoritative_muzzle_position(active_weapon_id) + get_aim_direction() * max_range
+	var fallback := get_authoritative_muzzle_position(active_weapon_id) \
+		+ get_aim_direction() * max_range
 	if not is_instance_valid(camera) or not camera.is_inside_tree():
 		return fallback
 	var space := get_world_3d().direct_space_state

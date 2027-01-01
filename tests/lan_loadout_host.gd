@@ -83,7 +83,11 @@ func _run() -> void:
 					_check(remote.weapon_states[&"p11"].reload_remaining == 0.0,
 						"ENet switch cancels P-11 reload")
 					_check(remote.weapon.ammo == 32, "VX-9 magazine persists across switch")
-					print("LAN_LOADOUT_HOST_PASS peer=%d health=%.1f p11_ammo=%d vx9_ammo=%d reload_seen=%s equip_seen=%s" % [
+					var pass_format := (
+						"LAN_LOADOUT_HOST_PASS peer=%d health=%.1f p11_ammo=%d "
+						+ "vx9_ammo=%d reload_seen=%s equip_seen=%s"
+					)
+					print(pass_format % [
 						remote_id, host.health, remote.weapon_states[&"p11"].ammo,
 						remote.weapon.ammo, str(reload_seen), str(equip_seen),
 					])

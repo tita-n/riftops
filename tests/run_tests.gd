@@ -330,7 +330,8 @@ func _test_loadout_switching() -> void:
 	var next_fire := cadence_state.weapon._next_fire_elapsed
 	check(cadence_rules.request_switch(cadence_state), "cadence switch to sidearm")
 	check(cadence_rules.request_switch(cadence_state), "cadence switch back to primary")
-	approx(cadence_state.weapon._next_fire_elapsed, next_fire, "switch preserves absolute fire schedule")
+	approx(cadence_state.weapon._next_fire_elapsed, next_fire,
+		"switch preserves absolute fire schedule")
 	cadence_state.weapon.equip_remaining = 0.0
 	check(not cadence_rules.try_fire(cadence_state), "switch cannot shorten fire interval")
 	cadence_rules.tick(Catalog.ar7.fire_interval() + 0.01)

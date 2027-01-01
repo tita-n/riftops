@@ -40,10 +40,11 @@ func validation_error() -> String:
 		return "RPM must be positive and finite"
 	if magazine_size <= 0:
 		return "magazine size must be positive"
+	var remaining_error := ""
 	if not is_finite(reload_time) or reload_time <= 0.0:
-		return "reload time must be positive and finite"
-	if not is_finite(equip_time) or equip_time <= 0.0:
-		return "equip time must be positive and finite"
-	if not muzzle_offset.is_finite() or muzzle_offset.length() <= 0.01:
-		return "muzzle offset must be finite and non-zero"
-	return ""
+		remaining_error = "reload time must be positive and finite"
+	elif not is_finite(equip_time) or equip_time <= 0.0:
+		remaining_error = "equip time must be positive and finite"
+	elif not muzzle_offset.is_finite() or muzzle_offset.length() <= 0.01:
+		remaining_error = "muzzle offset must be finite and non-zero"
+	return remaining_error

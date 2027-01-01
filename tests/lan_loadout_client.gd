@@ -90,7 +90,11 @@ func _run() -> void:
 					_check(local.weapon.ammo == 32, "owner snapshot preserves VX-9 ammo")
 					_check(is_equal_approx(host.health, 71.0), "client receives P-11 damage result")
 					_check(host.active_weapon_id == &"vx9", "other active weapon replicates")
-					print("LAN_LOADOUT_CLIENT_PASS peer=%d weapon=%s p11_ammo=%d vx9_ammo=%d host_health=%.1f reload_seen=%s" % [
+					var pass_format := (
+						"LAN_LOADOUT_CLIENT_PASS peer=%d weapon=%s p11_ammo=%d "
+						+ "vx9_ammo=%d host_health=%.1f reload_seen=%s"
+					)
+					print(pass_format % [
 						game.local_id, local.active_weapon_id, local.weapon_states[&"p11"].ammo,
 						local.weapon.ammo, host.health, str(saw_reload),
 					])

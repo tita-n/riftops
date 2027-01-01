@@ -8,8 +8,10 @@ var main: Variant
 var game: Variant
 var failures: int = 0
 var shot_seen: bool = false
+var hit_seen: bool = false
 var review_shot_origin: Vector3 = Vector3.ZERO
 var review_shot_end: Vector3 = Vector3.ZERO
+var review_shot_target: int = -1
 
 func _initialize() -> void:
 	create_timer(45.0).timeout.connect(_watchdog)
@@ -66,7 +68,16 @@ func _run() -> void:
 		await physics_frame
 		if shot_seen:
 			break
+	game.clear_automation()
 	_check(shot_seen, "rendered solo scene emits a real physics shot")
+	_check(hit_seen, "rendered solo scene applies authoritative AR-7 damage")
+	_check(review_shot_target == 2, "rendered shot identifies the intended target")
+	_check(is_equal_approx(game.rules.players[2].health, 73.0),
+		"rendered AR-7 hit leaves target at 73 HP")
+	# Damage follows the authority visual sync. Settle presentation before capture
+	# so the world-space health label and hit marker describe the same shot.
+	for index in range(2):
+		await physics_frame
 	var combat_captured: bool = await _capture("solo-combat-render.png")
 	_check(combat_captured, "arena, operatives, HUD and effects render a nonblank frame")
 	_finish()
@@ -172,7 +183,11 @@ func _on_combat_event(event: Dictionary) -> void:
 		if not shot_seen:
 			review_shot_origin = event.get("origin", Vector3.ZERO)
 			review_shot_end = event.get("end", Vector3.ZERO)
+			review_shot_target = int(event.get("target", -1))
 		shot_seen = true
+	elif event.get("type") == "hit" and int(event.get("attacker", -1)) == 1:
+		if int(event.get("target", -1)) == 2:
+			hit_seen = true
 
 func _check(condition: bool, message: String) -> void:
 	if condition:

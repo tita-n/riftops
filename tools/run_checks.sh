@@ -48,8 +48,29 @@ run_checked motor-smoke timeout 70s "$GODOT_BIN" --headless --fixed-fps 60 --pat
 run_checked menu-smoke timeout 30s "$GODOT_BIN" --headless --path "$ROOT" --quit-after 20
 run_checked lan-integration timeout 90s bash "$ROOT/tools/run_lan_tests.sh" "$GODOT_BIN"
 echo 'ALL_AUTOMATED_CHECKS_PASS'
+annotate_lan_evidence() {
+  local label="$1"
+  shift
+  local evidence=""
+  while IFS= read -r line; do
+    if [ -n "$evidence" ]; then
+      evidence+=" | "
+    fi
+    evidence+="$line"
+  done < <(grep -hE '^LAN_.*_PASS' "$@" 2>/dev/null || true)
+  if [ -n "$evidence" ]; then
+    printf '::notice::%s %s\n' "$label" "$evidence"
+  fi
+}
 if [ "${GITHUB_ACTIONS:-false}" = 'true' ]; then
-  grep -hE '^(ASSET_VALIDATION_RESULT|ASSET_SMOKE_ATTACHMENTS|ASSET_SMOKE_RESULT PASS|UNIT_RESULT|SCENE_SMOKE_EVIDENCE|CHECKPOINT_A_SCENE_EVIDENCE|CHECKPOINT_A_SCENE_RESULT|MOTOR_SMOKE_EVIDENCE|LAN_MOVEMENT_HOST_PASS|LAN_MOVEMENT_CLIENT_PASS|LAN_LOADOUT_HOST_PASS|LAN_LOADOUT_CLIENT_PASS|LAN_HOST_TEST_PASS|LAN_CLIENT_TEST_PASS)' \
-    build/logs/asset-validation.log build/logs/asset-smoke.log build/logs/unit.log build/logs/scene-smoke.log build/logs/checkpoint-a-scene.log build/logs/motor-smoke.log build/logs/lan-movement-host.log build/logs/lan-movement-client.log build/logs/lan-loadout-host.log build/logs/lan-loadout-client.log build/logs/lan-host.log build/logs/lan-client.log build/logs/lan-integration.log | \
+  grep -hE '^(ASSET_VALIDATION_RESULT|ASSET_SMOKE_ATTACHMENTS|ASSET_SMOKE_RESULT PASS|UNIT_RESULT|SCENE_SMOKE_EVIDENCE|CHECKPOINT_A_SCENE_EVIDENCE|CHECKPOINT_A_SCENE_RESULT|MOTOR_SMOKE_EVIDENCE)' \
+    build/logs/asset-validation.log build/logs/asset-smoke.log build/logs/unit.log build/logs/scene-smoke.log build/logs/checkpoint-a-scene.log build/logs/motor-smoke.log | \
     while IFS= read -r line; do printf '::notice::%s\n' "$line"; done
+  # GitHub limits each step to ten annotations. Keep all six required LAN pass
+  # markers visible in two notices instead of letting later pairs be truncated.
+  annotate_lan_evidence LAN_MOVEMENT_EVIDENCE \
+    build/logs/lan-movement-host.log build/logs/lan-movement-client.log
+  annotate_lan_evidence LAN_LOADOUT_COMBAT_EVIDENCE \
+    build/logs/lan-loadout-host.log build/logs/lan-loadout-client.log \
+    build/logs/lan-host.log build/logs/lan-client.log
 fi

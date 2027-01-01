@@ -77,7 +77,11 @@ func _run() -> void:
 		"shot origin equals authoritative host muzzle")
 	_check(not shots.is_empty() and shots[-1].get("origin") != Vector3(999, 999, 999),
 		"client-supplied origin is not trusted")
-	approx(target.health, 79.0, "real VX-9 hit applies 21 damage (health=%.1f shots=%d hits=%d last_end=%s target=%s muzzle=%s)" % [
+	var damage_format := (
+		"real VX-9 hit applies 21 damage (health=%.1f shots=%d hits=%d "
+		+ "last_end=%s target=%s muzzle=%s)"
+	)
+	approx(target.health, 79.0, damage_format % [
 		target.health, shots.size(), hit_events.size(),
 		str(shots[-1].get("end", Vector3.ZERO)) if not shots.is_empty() else "none",
 		str(target.position), str(node.get_authoritative_muzzle_position(shooter.active_weapon_id)),
@@ -156,7 +160,11 @@ func _run() -> void:
 	equal(shooter.weapon.ammo, ammo_before, "through-cover muzzle cannot consume ammo")
 	approx(target.health, health_before, "through-cover muzzle cannot damage target")
 	equal(shots.size(), shot_count, "through-cover muzzle emits no shot")
-	print("CHECKPOINT_A_SCENE_EVIDENCE shots=%d failures=%d vx9_damage=21 p11_damage=29 cover=blocked muzzle=blocked" % [shots.size(), failures])
+	var evidence_format := (
+		"CHECKPOINT_A_SCENE_EVIDENCE shots=%d failures=%d vx9_damage=21 "
+		+ "p11_damage=29 cover=blocked muzzle=blocked"
+	)
+	print(evidence_format % [shots.size(), failures])
 	if failures == 0:
 		print("CHECKPOINT_A_SCENE_RESULT PASS")
 	else:
@@ -212,4 +220,5 @@ func equal(actual: Variant, expected: Variant, message: String) -> void:
 	_check(actual == expected, "%s (expected %s, got %s)" % [message, str(expected), str(actual)])
 
 func approx(actual: float, expected: float, message: String, epsilon: float = 0.001) -> void:
-	_check(absf(actual - expected) <= epsilon, "%s (expected %.4f, got %.4f)" % [message, expected, actual])
+	_check(absf(actual - expected) <= epsilon,
+		"%s (expected %.4f, got %.4f)" % [message, expected, actual])

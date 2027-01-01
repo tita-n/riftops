@@ -67,7 +67,9 @@ func load_settings() -> void:
 	if config.load(SETTINGS_PATH) != OK:
 		return
 	callsign = Protocol.clean_callsign(str(config.get_value("player", "callsign", callsign)))
-	primary_weapon = Catalog.sanitize_primary(StringName(str(config.get_value("player", "primary_weapon", primary_weapon))))
+	var saved_primary := str(config.get_value(
+		"player", "primary_weapon", primary_weapon))
+	primary_weapon = Catalog.sanitize_primary(StringName(saved_primary))
 	host_address = str(config.get_value("lan", "host_address", host_address)).strip_edges()
 	port = clampi(int(config.get_value("lan", "port", port)), 1024, 65535)
 	look_sensitivity = clampf(float(config.get_value("player", "look_sensitivity", look_sensitivity)), 0.5, 2.0)

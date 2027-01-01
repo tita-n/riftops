@@ -163,8 +163,11 @@ func _build_ui() -> void:
 	]
 	var manual_summary := magazine_text + "\n" + score_text + "\n" + respawn_text
 	manual.add_child(_label(manual_summary, 15, MUTED))
-	manual.add_child(_label("P-11: 15 rounds · 29 damage · semi-automatic · 1.4 s reload", 15, TEXT))
-	manual.add_child(_label("SWITCH / Tab: host-authoritative primary ↔ P-11. Reload cancels on switch; holstered ammo persists.", 15, MUTED))
+	manual.add_child(_label(
+		"P-11: 15 rounds · 29 damage · semi-automatic · 1.4 s reload", 15, TEXT))
+	manual.add_child(_label(
+		"SWITCH / Tab: host-authoritative primary ↔ P-11. "
+		+ "Reload cancels on switch; holstered ammo persists.", 15, MUTED))
 	manual.add_child(HSeparator.new())
 	manual.add_child(_label("HOTSPOT SETUP", 16, ORANGE))
 	manual.add_child(_label("One phone hosts its Wi-Fi hotspot. Both phones join it.\nThe host waiting screen shows detected IPv4 candidates; if none\nappear, use the hotspot details. Mobile data/internet is not required.\nKeep UDP 4757 unchanged on both phones.", 15, TEXT))
@@ -272,7 +275,11 @@ func _update_loadout_summary() -> void:
 	if not is_instance_valid(loadout_summary) or not is_instance_valid(primary_option):
 		return
 	var definition: RiftWeaponDefinition = Catalog.get_definition(_selected_primary())
-	loadout_summary.text = "%s: %.0f dmg · %.0f RPM · %d rounds · %.1f s reload / %.2f s equip\nP-11: 29 dmg · 400 RPM · 15 rounds · 1.4 s reload / 0.25 s equip" % [
+	var loadout_format := (
+		"%s: %.0f dmg · %.0f RPM · %d rounds · %.1f s reload / %.2f s equip\n"
+		+ "P-11: 29 dmg · 400 RPM · 15 rounds · 1.4 s reload / 0.25 s equip"
+	)
+	loadout_summary.text = loadout_format % [
 		definition.display_name, definition.damage, definition.rpm, definition.magazine_size,
 		definition.reload_time, definition.equip_time,
 	]

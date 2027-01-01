@@ -59,7 +59,9 @@ func _run() -> void:
 		# then 30 stopped frames. Every frame contributes a correction sample.
 		for frame in range(105):
 			var segment := "sprint" if frame < 45 else ("turn" if frame < 75 else "stop")
-			var yaw := base_yaw + (maxf(0.0, float(frame - 45)) * 0.035 if frame >= 45 and frame < 75 else 0.0)
+			var yaw := base_yaw
+			if frame >= 45 and frame < 75:
+				yaw += maxf(0.0, float(frame - 45)) * 0.035
 			var packet := {
 				"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": 0.0,
 				"fire": false, "reload": false,
@@ -83,16 +85,29 @@ func _run() -> void:
 			offset.y = 0.0
 			maximum_travel = maxf(maximum_travel, offset.length())
 			crouch_seen = crouch_seen or node.motor.crouching
-		game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": base_yaw, "pitch": 0.0, "fire": false, "reload": false})
+		game.set_automation_input({
+			"x": 0.0, "y": 0.0, "yaw": base_yaw, "pitch": 0.0,
+			"fire": false, "reload": false,
+		})
 		for frame in range(12):
 			await physics_frame
 		var height := maximum_height - start_predicted.y
 		var final_correction := node.global_position.distance_to(local.position)
 		var stats := _summarize(route_corrections)
 		var lag_stats := _summarize(one_tick_lag)
-		var passed: bool = maximum_travel > 2.0 and height > 0.5 and crouch_seen and final_correction < 0.75
+		var passed: bool = (
+			maximum_travel > 2.0 and height > 0.5
+			and crouch_seen and final_correction < 0.75
+		)
 		if passed:
-			print("LAN_MOVEMENT_CLIENT_PASS peer=%d predicted_travel=%.4f predicted_jump=%.4f crouch=%s correction=%.4f median=%.4f p95=%.4f max=%.4f one_tick_median=%.4f one_tick_p95=%.4f one_tick_max=%.4f samples=%d authoritative_position=%s predicted_position=%s" % [
+			var pass_format := (
+				"LAN_MOVEMENT_CLIENT_PASS peer=%d predicted_travel=%.4f "
+				+ "predicted_jump=%.4f crouch=%s correction=%.4f median=%.4f "
+				+ "p95=%.4f max=%.4f one_tick_median=%.4f one_tick_p95=%.4f "
+				+ "one_tick_max=%.4f samples=%d authoritative_position=%s "
+				+ "predicted_position=%s"
+			)
+			print(pass_format % [
 				game.local_id, maximum_travel, height, str(crouch_seen), final_correction,
 				float(stats["median"]), float(stats["p95"]), float(stats["max"]),
 				float(lag_stats["median"]), float(lag_stats["p95"]), float(lag_stats["max"]),
@@ -108,7 +123,11 @@ func _run() -> void:
 			await create_timer(0.5).timeout
 			quit(0)
 		else:
-			printerr("LAN_MOVEMENT_CLIENT_FAIL travel=%.4f height=%.4f crouch=%s correction=%.4f median=%.4f p95=%.4f max=%.4f" % [
+			var fail_format := (
+				"LAN_MOVEMENT_CLIENT_FAIL travel=%.4f height=%.4f crouch=%s "
+				+ "correction=%.4f median=%.4f p95=%.4f max=%.4f"
+			)
+			printerr(fail_format % [
 				maximum_travel, height, str(crouch_seen), final_correction,
 				float(stats["median"]), float(stats["p95"]), float(stats["max"]),
 			])
@@ -123,6 +142,9 @@ func _summarize(values: Array) -> Dictionary:
 	var ordered: Array = values.duplicate()
 	ordered.sort()
 	var middle := int(ordered.size() / 2)
-	var median: float = ordered[middle] if ordered.size() % 2 == 1 else (ordered[middle - 1] + ordered[middle]) * 0.5
+	var median: float = (
+		ordered[middle] if ordered.size() % 2 == 1
+		else (ordered[middle - 1] + ordered[middle]) * 0.5
+	)
 	var p95_index := clampi(ceili(float(ordered.size()) * 0.95) - 1, 0, ordered.size() - 1)
 	return {"median": median, "p95": ordered[p95_index], "max": ordered[-1]}
