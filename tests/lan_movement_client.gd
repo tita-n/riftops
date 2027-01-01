@@ -21,6 +21,7 @@ func _run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	main.menu.callsign_edit.text = "MOVE_CLIENT"
+	main.menu.primary_option.select(0)
 	main.menu.address_edit.text = "127.0.0.1"
 	main.menu.port_edit.value = port
 	main.menu.join_button.pressed.emit()

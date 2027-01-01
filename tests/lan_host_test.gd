@@ -2,6 +2,7 @@ extends SceneTree
 ## Process 1 of the real ENet integration test. Uses the production menu/Main
 ## session path, arranges clear lanes, and verifies combat in both directions.
 
+const Rules = preload("res://scripts/core/match_rules.gd")
 const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 
 var main: Variant
@@ -30,6 +31,7 @@ func _run() -> void:
 	main.name = "Main"
 	root.add_child(main)
 	main.menu.callsign_edit.text = "LAN_HOST"
+	main.menu.primary_option.select(0)
 	main.menu.port_edit.value = port
 	main.menu.host_button.pressed.emit()
 	game = main.game
@@ -46,7 +48,8 @@ func _run() -> void:
 			printerr("LAN_HOST_TEST_FAIL host session closed unexpectedly")
 			quit(1)
 			return
-		if not arranged and game.rules.players.size() == 2 and game.player_nodes.size() == 2:
+		if not arranged and game.rules.players.size() == 2 and game.player_nodes.size() == 2 \
+				and game.rules.phase != Rules.Phase.WAITING:
 			_arrange_clear_lane(true)
 		if verified_at > 0:
 			if Time.get_ticks_msec() - verified_at >= 1000:
@@ -126,7 +129,11 @@ func _aim_host_and_fire(firing: bool) -> void:
 	var direction := offset.normalized()
 	var yaw := atan2(-direction.x, -direction.z)
 	var pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
-	game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch, "fire": firing, "reload": false})
+	game.set_automation_input({
+		"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch,
+		"fire": firing, "reload": false,
+		"aim_point": remote.position + Vector3(0.0, 1.0, 0.0),
+	})
 
 func _on_combat_event(event: Dictionary) -> void:
 	match event.get("type"):

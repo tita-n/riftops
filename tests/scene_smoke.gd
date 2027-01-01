@@ -24,6 +24,7 @@ func _run() -> void:
 	var config: Variant = root.get_node("GameConfig")
 	config.session_mode = ConfigScript.SessionMode.SOLO
 	config.callsign = "SMOKE"
+	config.primary_weapon = Catalog.DEFAULT_WEAPON
 	game = load("res://scenes/game.tscn").instantiate()
 	game.name = "Game"
 	game.combat_event.connect(_on_combat_event)
@@ -38,9 +39,14 @@ func _run() -> void:
 		if game.rules.phase == Rules.Phase.PLAYING:
 			break
 	_check(game.rules.phase == Rules.Phase.PLAYING, "solo countdown reaches live play")
-	_arrange_combatants()
 	game.rules.players[2].is_bot = false
 	game.remote_inputs[2] = {}
+	for index in range(60):
+		await physics_frame
+		if game.rules.players[1].weapon.equip_remaining <= 0.0:
+			break
+	_check(game.rules.players[1].weapon.equip_remaining <= 0.0, "initial equip completes in live scene")
+	_arrange_combatants()
 	for index in range(180):
 		_aim_and_fire(true)
 		await physics_frame
@@ -112,7 +118,11 @@ func _aim_and_fire(firing: bool) -> void:
 	var direction := offset.normalized()
 	var yaw := atan2(-direction.x, -direction.z)
 	var pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
-	game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch, "fire": firing, "reload": false})
+	game.set_automation_input({
+		"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch,
+		"fire": firing, "reload": false,
+		"aim_point": target.position + Vector3(0.0, 1.0, 0.0),
+	})
 
 func _on_combat_event(event: Dictionary) -> void:
 	match event.get("type"):

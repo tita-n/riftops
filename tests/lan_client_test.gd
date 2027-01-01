@@ -27,6 +27,7 @@ func _run() -> void:
 	main.name = "Main"
 	root.add_child(main)
 	main.menu.callsign_edit.text = "LAN_CLIENT"
+	main.menu.primary_option.select(0)
 	main.menu.address_edit.text = "127.0.0.1"
 	main.menu.port_edit.value = port
 	main.menu.join_button.pressed.emit()
@@ -46,7 +47,7 @@ func _run() -> void:
 			return
 		if game.local_id > 0 and game.client_phase == Rules.Phase.PLAYING and game.client_states.has(1) and game.client_states.has(game.local_id):
 			var local: PlayerState = game.client_states[game.local_id]
-			if local.score == 0:
+			if local.score == 0 and local.weapon.equip_remaining <= 0.0:
 				_aim_and_fire()
 			else:
 				game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": game.local_yaw, "pitch": game.local_pitch, "fire": false, "reload": false})
@@ -87,7 +88,11 @@ func _aim_and_fire() -> void:
 	var pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
 	# Ordinary local input is serialised by RiftGame and sent through submit_input.
 	# This driver never calls host damage methods or injects authoritative state.
-	game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch, "fire": true, "reload": false})
+	game.set_automation_input({
+		"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch,
+		"fire": true, "reload": false,
+		"aim_point": host.position + Vector3(0.0, 1.0, 0.0),
+	})
 
 func _on_combat_event(event: Dictionary) -> void:
 	match event.get("type"):

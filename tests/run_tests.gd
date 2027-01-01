@@ -30,6 +30,7 @@ func _run() -> void:
 	_test_motor()
 	_test_match_flow()
 	_test_weapon_definitions()
+	_test_loadout_switching()
 	_test_weapon()
 	_test_weapon_cadence()
 	_test_semi_automatic()
@@ -101,6 +102,14 @@ func _test_protocol() -> void:
 	packet["action"] = 4
 	packet["edges"] = Protocol.ACTION_SPRINT
 	check(not Protocol.valid_input(packet), "held-only bit rejected from edge flags")
+	var aim_packet := Protocol.make_input(
+		9, Vector2.ZERO, 0.0, 0.0, true, false, 0, 0, 0, Vector3(1, 2, 3))
+	check(Protocol.valid_input(aim_packet), "finite camera aim point accepted")
+	equal(Protocol.sanitize_input(aim_packet)["ap"], Vector3(1, 2, 3), "aim point round-trip")
+	aim_packet["ap"] = Vector3(NAN, 0, 0)
+	check(not Protocol.valid_input(aim_packet), "non-finite aim point rejected")
+	aim_packet["ap"] = Vector3(513, 0, 0)
+	check(not Protocol.valid_input(aim_packet), "out-of-bounds aim point rejected")
 
 func _test_motor() -> void:
 	current_test = "motor"
@@ -174,6 +183,8 @@ func _live_rules() -> MatchRules:
 	var rules := _make_rules()
 	check(rules.start_match(), "two players can start match")
 	rules.tick(Rules.COUNTDOWN_DURATION + 0.1)
+	# Initial equip starts when live play starts, not during the countdown.
+	rules.tick(0.5)
 	rules.players[1].spawn_protection = 0.0
 	rules.players[2].spawn_protection = 0.0
 	return rules
@@ -201,9 +212,9 @@ func _test_match_flow() -> void:
 func _test_weapon_definitions() -> void:
 	current_test = "weapon_definitions"
 	var expected := {
-		&"ar7": ["AR-7", "ASSAULT RIFLE", 27.0, 650.0, 30, 2.1, true],
-		&"vx9": ["VX-9", "PULSE RIFLE", 21.0, 850.0, 32, 1.8, true],
-		&"p11": ["P-11", "SEMI-AUTO PISTOL", 29.0, 400.0, 15, 1.4, false],
+		&"ar7": ["AR-7", "ASSAULT RIFLE", 27.0, 650.0, 30, 2.1, true, 0.45],
+		&"vx9": ["VX-9", "PULSE RIFLE", 21.0, 850.0, 32, 1.8, true, 0.35],
+		&"p11": ["P-11", "SEMI-AUTO PISTOL", 29.0, 400.0, 15, 1.4, false, 0.25],
 	}
 	equal(Catalog.identifiers().size(), 3, "catalog contains exactly three offline definitions")
 	for weapon_id in expected:
@@ -224,6 +235,7 @@ func _test_weapon_definitions() -> void:
 		equal(definition.magazine_size, values[4], "%s magazine capacity" % weapon_id)
 		approx(definition.reload_time, values[5], "%s reload duration" % weapon_id)
 		equal(definition.automatic, values[6], "%s fire mode" % weapon_id)
+		approx(definition.equip_time, values[7], "%s equip duration" % weapon_id)
 		approx(
 			definition.fire_interval(), 60.0 / float(values[3]),
 			"%s interval derives from RPM" % weapon_id)
@@ -237,9 +249,12 @@ func _test_weapon_definitions() -> void:
 	check(
 		first.weapon.definition == second.weapon.definition,
 		"players share only the immutable-by-convention definition")
+	equal(first.loadout.size(), 2, "loadout contains exactly one primary and one sidearm")
+	equal(first.loadout[1], &"p11", "P-11 is always the sidearm slot")
+	check(not first.weapon_states.has(&"vx9"), "unchosen primary is not a selectable third slot")
 	check(
-		first.weapon_states[&"ar7"] != first.weapon_states[&"vx9"],
-		"one player owns distinct per-weapon runtimes")
+		first.weapon_states[&"ar7"] != first.weapon_states[&"p11"],
+		"one player owns distinct per-slot runtimes")
 	check(first.weapon.try_fire(true, true), "runtime isolation setup fires")
 	equal(first.weapon.ammo, 29, "first player consumes own ammunition")
 	equal(second.weapon.ammo, 30, "second player ammunition is unchanged")
@@ -253,8 +268,83 @@ func _test_weapon_definitions() -> void:
 	check(not first.equip_weapon(&"missing"), "unknown equipment request is rejected")
 	equal(first.active_weapon_id, &"p11", "rejected equipment leaves active runtime unchanged")
 	first.respawn(Vector3.ZERO)
-	equal(first.weapon_states[&"ar7"].ammo, 30, "respawn resets holstered runtime")
-	equal(first.weapon.ammo, 15, "respawn resets active runtime to its own capacity")
+	equal(first.weapon_states[&"ar7"].ammo, 30, "respawn resets primary runtime")
+	equal(first.weapon_states[&"p11"].ammo, 15, "respawn resets sidearm runtime")
+	equal(first.active_weapon_id, &"ar7", "respawn deploys the chosen primary")
+	approx(first.weapon.equip_remaining, 0.45, "respawn starts the primary equip timer")
+
+func _test_loadout_switching() -> void:
+	current_test = "loadout_switching"
+	var rules := _make_rules()
+	var state: PlayerState = rules.players[1]
+	check(rules.select_primary(state, &"vx9"), "host accepts VX-9 before match")
+	equal(state.loadout, [StringName("vx9"), StringName("p11")], "selected primary plus P-11 loadout")
+	check(not rules.select_primary(state, &"p11"), "sidearm cannot replace the primary slot")
+	check(rules.start_match(), "selected loadout starts a match")
+	approx(state.weapon.equip_remaining, 0.35, "VX-9 initial equip is 0.35 seconds")
+	rules.tick(Rules.COUNTDOWN_DURATION + 0.01)
+	equal(rules.phase, Rules.Phase.PLAYING, "loadout test reaches live play")
+	approx(state.weapon.equip_remaining, 0.35, "countdown does not consume initial equip")
+	check(not rules.try_fire(state), "initial equip blocks the first trigger pull")
+	rules.tick(0.34)
+	check(not rules.try_fire(state), "equip blocks fire until its final fraction")
+	rules.tick(0.02)
+	check(rules.try_fire(state), "VX-9 fires after initial equip")
+	equal(state.weapon.ammo, 31, "VX-9 shot consumes its own magazine")
+	state.weapon.ammo = 10
+	check(rules.request_reload(state), "VX-9 reload starts before switch")
+	rules.tick(0.5)
+	var primary_runtime := state.weapon
+	check(primary_runtime.reload_remaining > 0.0, "reload is unfinished at switch")
+	var sidearm: RiftWeaponRuntime = state.weapon_states[&"p11"]
+	sidearm.ammo = 7
+	check(rules.request_switch(state), "host switches primary to P-11")
+	equal(state.active_weapon_id, &"p11", "P-11 becomes active")
+	equal(primary_runtime.ammo, 10, "switch cancels reload without ammo transfer")
+	equal(primary_runtime.reload_remaining, 0.0, "outgoing reload is cancelled")
+	approx(state.weapon.equip_remaining, 0.25, "P-11 switch equip is 0.25 seconds")
+	# A holstered runtime may carry mirrored/in-flight state, but its reload clock
+	# must not advance even though its fire schedule clock does.
+	primary_runtime.reload_remaining = 0.75
+	primary_runtime.reload_duration = 1.8
+	rules.tick(0.3)
+	approx(primary_runtime.reload_remaining, 0.75, "holstered reload does not progress")
+	equal(primary_runtime.ammo, 10, "holstered ammunition remains unchanged")
+	approx(sidearm.equip_remaining, 0.0, "active P-11 equip completes")
+	check(rules.request_reload(state), "P-11 reload starts after equip")
+	rules.tick(0.2)
+	check(rules.request_switch(state), "host switches back to VX-9")
+	equal(sidearm.reload_remaining, 0.0, "switch cancels P-11 reload")
+	equal(sidearm.ammo, 7, "P-11 partial magazine persists while holstered")
+	approx(state.weapon.equip_remaining, 0.35, "VX-9 re-equip uses its definition")
+	var isolated := WeaponRuntime.new(&"vx9")
+	isolated.ammo = 4
+	check(isolated.request_reload(true, true), "isolated holstered reload setup starts")
+	isolated.tick(0.2, true, false)
+	approx(isolated.reload_remaining, 1.6, "runtime tick freezes reload when holstered")
+	# Switching twice must not reset the absolute fire schedule. Clear only the
+	# equip gate in this isolated assertion so the cooldown itself is observable.
+	var cadence_rules := _live_rules()
+	var cadence_state: PlayerState = cadence_rules.players[1]
+	check(cadence_rules.try_fire(cadence_state), "cadence switch setup fires")
+	var next_fire := cadence_state.weapon._next_fire_elapsed
+	check(cadence_rules.request_switch(cadence_state), "cadence switch to sidearm")
+	check(cadence_rules.request_switch(cadence_state), "cadence switch back to primary")
+	approx(cadence_state.weapon._next_fire_elapsed, next_fire, "switch preserves absolute fire schedule")
+	cadence_state.weapon.equip_remaining = 0.0
+	check(not cadence_rules.try_fire(cadence_state), "switch cannot shorten fire interval")
+	cadence_rules.tick(Catalog.ar7.fire_interval() + 0.01)
+	check(cadence_rules.try_fire(cadence_state), "fire resumes only after original interval")
+	cadence_state.weapon.ammo = 3
+	cadence_state.weapon_states[&"p11"].ammo = 2
+	cadence_state.respawn(Vector3.ZERO)
+	equal(cadence_state.weapon.ammo, 30, "respawn restores primary magazine")
+	equal(cadence_state.weapon_states[&"p11"].ammo, 15, "respawn restores sidearm magazine")
+	cadence_rules.phase = Rules.Phase.COMPLETE
+	check(cadence_rules.start_match(), "rematch starts with retained loadout")
+	equal(cadence_state.weapon.ammo, 30, "rematch resets primary slot")
+	equal(cadence_state.weapon_states[&"p11"].ammo, 15, "rematch resets sidearm slot")
+	approx(cadence_state.weapon.equip_remaining, 0.45, "rematch starts AR-7 initial equip")
 
 func _test_weapon() -> void:
 	current_test = "weapon"
@@ -290,7 +380,8 @@ func _test_weapon() -> void:
 	var independent := _live_rules()
 	var first: PlayerState = independent.players[1]
 	var second: PlayerState = independent.players[2]
-	check(second.equip_weapon(&"vx9"), "independent reload uses a different weapon definition")
+	check(second.set_primary(&"vx9"), "independent reload uses a different primary definition")
+	independent.tick(0.36)
 	first.weapon.ammo = 10
 	second.weapon.ammo = 11
 	check(independent.request_reload(first), "first independent reload starts")
@@ -353,6 +444,7 @@ func _test_semi_automatic() -> void:
 	var rules := _live_rules()
 	var shooter: PlayerState = rules.players[1]
 	check(shooter.equip_weapon(&"p11"), "P-11 runtime selected for fire-mode test")
+	rules.tick(Catalog.p11.equip_time + 0.01)
 	check(not rules.try_fire(shooter, false), "P-11 rejects held input without a press edge")
 	check(rules.try_fire(shooter, true), "P-11 fires on initial press edge")
 	equal(shooter.weapon.ammo, 14, "P-11 press consumes one round")
@@ -404,7 +496,7 @@ func _test_damage_and_respawn() -> void:
 	equal(target.weapon.ammo, Catalog.ar7.magazine_size, "respawn restores active magazine")
 	approx(target.spawn_protection, Rules.SPAWN_PROTECTION, "respawn grants protection")
 	target.spawn_protection = 0.0
-	attacker.equip_weapon(&"vx9")
+	attacker.set_primary(&"vx9")
 	var vx_hit := rules.apply_damage(2, 1)
 	equal(vx_hit.get("damage"), 21.0, "VX-9 hit derives its own 21 damage")
 	equal(vx_hit.get("weapon"), "vx9", "VX-9 hit identity comes from attacker")
@@ -452,7 +544,7 @@ func _test_snapshot() -> void:
 	var original := PlayerStateScript.new(2, "BRAVO")
 	original.position = Vector3(1, 2, 3)
 	original.health = 66.0
-	original.equip_weapon(&"vx9")
+	original.set_primary(&"vx9")
 	original.weapon.apply_mirrored_state(7, 0.04, 0.5, 1.8)
 	original.score = 3
 	original.deaths = 2
@@ -479,6 +571,21 @@ func _test_snapshot() -> void:
 	equal(mirrored.motor_flags, original.motor_flags, "snapshot motor flags round-trip")
 	approx(mirrored.slide_remaining, 0.4, "snapshot slide timer round-trip")
 	approx(mirrored.slide_cooldown, 0.8, "snapshot cooldown round-trip")
+	original.weapon_states[&"p11"].ammo = 9
+	var owner_data := original.to_snapshot(original.peer_id)
+	var other_data := original.to_snapshot(999)
+	check(owner_data.has("slots"), "owner snapshot includes both private slot states")
+	check(not other_data.has("slots"), "other-player snapshot omits holstered slot state")
+	equal(other_data.get("w"), "vx9", "other players receive active weapon identity")
+	equal(other_data.get("a"), 7, "other players receive only active ammunition")
+	var owner_mirror := PlayerStateScript.new(2)
+	owner_mirror.apply_snapshot(owner_data)
+	equal(owner_mirror.weapon_states[&"p11"].ammo, 9, "owner receives correct holstered ammunition")
+	equal(owner_mirror.weapon.ammo, 7, "owner receives correct active ammunition")
+	var other_mirror := PlayerStateScript.new(2)
+	other_mirror.apply_snapshot(other_data)
+	equal(other_mirror.active_weapon_id, &"vx9", "other mirror selects replicated active weapon")
+	equal(other_mirror.weapon.ammo, 7, "other mirror uses active weapon ammunition")
 	var legacy := PlayerStateScript.new(2)
 	legacy.apply_snapshot({"n": "OLD", "p": Vector3.ZERO})
 	equal(legacy.motor_flags, 0, "legacy snapshot defaults to neutral motor flags")
@@ -674,19 +781,23 @@ func _test_connection_loss_cleanup() -> void:
 	game.local_action_flags = Protocol.ACTION_SPRINT | Protocol.ACTION_JUMP
 	var local_state: PlayerState = game.rules.players[1]
 	local_state.equip_weapon(&"p11")
+	local_state.weapon.equip_remaining = 0.0
 	var press_packet := Protocol.make_input(1, Vector2.ZERO, 0.0, 0.0, true, false)
 	game._apply_authority_input(local_state, press_packet, 1.0 / 60.0)
 	check(local_state.input_fire_edge, "host adapter derives initial semi-auto press edge")
 	game._apply_authority_input(local_state, press_packet, 1.0 / 60.0)
 	check(not local_state.input_fire_edge, "host adapter does not repeat an edge for held input")
+	game.rules.phase = Rules.Phase.PLAYING
 	var switch_packet := Protocol.make_input(
 		2, Vector2.ZERO, 0.0, 0.0, false, false, 0,
 		Protocol.ACTION_SWITCH, 90)
 	game._apply_authority_input(local_state, switch_packet, 1.0 / 60.0)
 	equal(
-		local_state.active_weapon_id, &"p11",
-		"v2 switch edge does not bypass the later selection slice")
+		local_state.active_weapon_id, &"ar7",
+		"host consumes the v2 switch edge exactly once")
 	check(not local_state.input_fire, "host adapter release clears held fire state")
+	local_state.equip_weapon(&"p11")
+	local_state.weapon.equip_remaining = 0.0
 	check(local_state.weapon.try_fire(true, true, true), "connection cleanup setup fires P-11")
 	check(local_state.weapon._semi_latched, "connection cleanup setup latches semi-auto trigger")
 	var fatal_messages: Array[String] = []

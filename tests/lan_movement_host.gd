@@ -22,6 +22,7 @@ func _run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	main.menu.callsign_edit.text = "MOVE_HOST"
+	main.menu.primary_option.select(0)
 	main.menu.port_edit.value = port
 	main.menu.host_button.pressed.emit()
 	game = main.game
@@ -55,12 +56,12 @@ func _run() -> void:
 			quit(1)
 			return
 		var remote: PlayerState = game.rules.players[remote_id]
+		if game.rules.phase != Rules.Phase.PLAYING:
+			continue
 		if not have_start:
 			start = remote.position
 			maximum_height = start.y
 			have_start = true
-		if game.rules.phase != Rules.Phase.PLAYING:
-			continue
 		var offset := remote.position - start
 		offset.y = 0.0
 		maximum_travel = maxf(maximum_travel, offset.length())

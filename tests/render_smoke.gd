@@ -3,6 +3,7 @@ extends SceneTree
 ## with Xvfb; --headless is intentionally unsuitable because it uses a dummy rasterizer.
 
 const Rules = preload("res://scripts/core/match_rules.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 var main: Variant
 var game: Variant
 var failures: int = 0
@@ -26,6 +27,7 @@ func _run() -> void:
 	var config := root.get_node_or_null("GameConfig")
 	if config != null:
 		config.set("callsign", "ROOK")
+		config.set("primary_weapon", Catalog.DEFAULT_WEAPON)
 		config.set("look_sensitivity", 1.0)
 	main = load("res://scenes/main.tscn").instantiate()
 	main.name = "Main"
@@ -50,6 +52,13 @@ func _run() -> void:
 		if game.rules.phase == Rules.Phase.PLAYING:
 			break
 	_check(game.rules.phase == Rules.Phase.PLAYING, "rendered solo scene reaches live play")
+	game.rules.players[2].is_bot = false
+	game.remote_inputs[2] = {}
+	for index in range(60):
+		await physics_frame
+		if game.rules.players[1].weapon.equip_remaining <= 0.0:
+			break
+	_check(game.rules.players[1].weapon.equip_remaining <= 0.0, "rendered initial equip completes")
 	_arrange_clear_lane()
 	game.combat_event.connect(_on_combat_event)
 	_aim_and_fire()
@@ -152,7 +161,11 @@ func _aim_and_fire() -> void:
 	var direction := (target.position - shooter.position).normalized()
 	var yaw := atan2(-direction.x, -direction.z)
 	var pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
-	game.set_automation_input({"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch, "fire": true, "reload": false})
+	game.set_automation_input({
+		"x": 0.0, "y": 0.0, "yaw": yaw, "pitch": pitch,
+		"fire": true, "reload": false,
+		"aim_point": target.position + Vector3(0.0, 1.0, 0.0),
+	})
 
 func _on_combat_event(event: Dictionary) -> void:
 	if event.get("type") == "shot":
