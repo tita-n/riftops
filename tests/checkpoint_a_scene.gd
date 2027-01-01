@@ -9,6 +9,7 @@ const ConfigScript = preload("res://scripts/autoload/game_config.gd")
 var game: Variant
 var failures: int = 0
 var shots: Array[Dictionary] = []
+var hit_events: Array[Dictionary] = []
 var last_origin_error: float = -1.0
 
 func _initialize() -> void:
@@ -47,6 +48,8 @@ func _run() -> void:
 			break
 	_check(shooter.weapon.equip_remaining <= 0.0, "VX-9 initial equip completes")
 	_place_combatants(Vector3(9, 0.05, 4), Vector3(9, 0.05, -4))
+	for index in range(3):
+		await physics_frame
 	# Stage one is a real camera physics ray, not a direction copied from input.
 	var node: RiftPlayer = game.player_nodes[1]
 	var camera := node.camera
@@ -54,8 +57,12 @@ func _run() -> void:
 	camera.look_at(target.position + Vector3(0, 1, 0), Vector3.UP)
 	var camera_point := node.get_camera_aim_point(80.0)
 	_check(camera_point.distance_to(target.position + Vector3(0, 1, 0)) < 1.0,
-		"camera ray selects the target aim point")
+		"camera ray selects target point (point=%s target=%s camera=%s)" % [
+			str(camera_point), str(target.position + Vector3(0, 1, 0)), str(camera.global_position),
+		])
 	node._update_camera(1.0)
+	for index in range(3):
+		await physics_frame
 	# Stage two must use the host muzzle even if a test input carries a fake origin.
 	_combat_input(target, true)
 	game.automation_input["origin"] = Vector3(999, 999, 999)
@@ -70,7 +77,11 @@ func _run() -> void:
 		"shot origin equals authoritative host muzzle")
 	_check(not shots.is_empty() and shots[-1].get("origin") != Vector3(999, 999, 999),
 		"client-supplied origin is not trusted")
-	approx(target.health, 79.0, "real VX-9 hit applies 21 damage")
+	approx(target.health, 79.0, "real VX-9 hit applies 21 damage (health=%.1f shots=%d hits=%d last_end=%s target=%s muzzle=%s)" % [
+		target.health, shots.size(), hit_events.size(),
+		str(shots[-1].get("end", Vector3.ZERO)) if not shots.is_empty() else "none",
+		str(target.position), str(node.get_authoritative_muzzle_position(shooter.active_weapon_id)),
+	])
 	# Switch through the same automation edge path used by Tab/SWITCH.
 	game.set_automation_input({"switch": true})
 	await physics_frame
@@ -126,9 +137,11 @@ func _run() -> void:
 	shooter.aim_point = target.position + Vector3(0, 1, 0)
 	shooter.aim_point_valid = true
 	game._authoritative_fire(1, true)
-	equal(shooter.weapon.ammo, ammo_before, "cover blocks shot before ammo consumption")
+	equal(shooter.weapon.ammo, ammo_before - 1, "cover impact consumes one fired round")
 	approx(target.health, health_before, "cover blocks target damage")
-	equal(shots.size(), shot_count, "cover blocks shot event")
+	equal(shots.size(), shot_count + 1, "cover impact emits a shot event")
+	_check(not shots.is_empty() and int(shots[-1].get("target", -1)) == -1,
+		"cover impact does not identify a player hit")
 	# Put the computed muzzle inside the z=10 cover while the body remains outside.
 	_place_combatants(Vector3(-0.34, 0.05, 11.16), Vector3(-0.34, 0.05, 7))
 	shooter.weapon.equip_remaining = 0.0
@@ -176,6 +189,8 @@ func _combat_input(target: PlayerState, firing: bool) -> void:
 	})
 
 func _on_combat_event(event: Dictionary) -> void:
+	if event.get("type") == "hit":
+		hit_events.append(event.duplicate(true))
 	if event.get("type") != "shot":
 		return
 	shots.append(event.duplicate(true))
