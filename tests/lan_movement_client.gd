@@ -123,6 +123,6 @@ func _summarize(values: Array) -> Dictionary:
 	var ordered: Array = values.duplicate()
 	ordered.sort()
 	var middle := int(ordered.size() / 2)
-	var median := ordered[middle] if ordered.size() % 2 == 1 else (ordered[middle - 1] + ordered[middle]) * 0.5
+	var median: float = ordered[middle] if ordered.size() % 2 == 1 else (ordered[middle - 1] + ordered[middle]) * 0.5
 	var p95_index := clampi(ceili(float(ordered.size()) * 0.95) - 1, 0, ordered.size() - 1)
 	return {"median": median, "p95": ordered[p95_index], "max": ordered[-1]}
