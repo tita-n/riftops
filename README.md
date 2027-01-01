@@ -2,16 +2,17 @@
 
 Offline-first Android multiplayer arena shooter prototype built with **Godot 4.5.1 / GDScript**. One phone hosts an ENet UDP match; one other phone joins over the same Wi-Fi hotspot. No internet, cloud server, account, or external asset download is required at runtime.
 
-> **Current source verification:** [Actions run 52179040716](https://github.com/tita-n/riftops/actions/runs/52179040716) passed at `952a3f5e96b8c263d5eefe44a64b95e6597f3e71`: 349/349 unit/component checks, solo physics/rematch, bidirectional real-ENet combat and independent movement, Compatibility rendering, 16-asset validation, and arm64 APK export/package checks. See `docs/VALIDATION.md` and `docs/phase1/milestone-p1.4.md` for exact evidence and limits. **Two physical phones have not been tested.**
+> **Current source verification:** [Actions run 53197345602](https://github.com/tita-n/riftops/actions/runs/53197345602) passed at `4909f3dd889e761ed2a8cf48262065598436a9b6`: 411/411 unit/component checks, solo physics/rematch, three independent real-ENet pairs (movement, loadout/switch/combat, and bidirectional combat), Compatibility rendering, 16-asset validation, and arm64 APK export/package checks. See `docs/VALIDATION.md` and `docs/phase1/checkpoint-a.md` for exact evidence and limits. **Two physical phones have not been tested.**
 >
-> **Phase 0 Android download:** [RIFT OPS 0.1.0 prerelease](https://github.com/tita-n/riftops/releases/tag/riftops-android-prototype) — debug-signed prototype APK for arm64 Android 7.0+. This published release remains at `d1ba73a` with its legacy VX-9 12-round/34-damage/three-hit rules. It does **not** contain the current AR-7 P1.4 candidate, which is verified but unpublished.
+> **Phase 0 Android download:** [RIFT OPS 0.1.0 prerelease](https://github.com/tita-n/riftops/releases/tag/riftops-android-prototype) — debug-signed prototype APK for arm64 Android 7.0+. This published release remains at `d1ba73a` with its legacy VX-9 12-round/34-damage/three-hit rules. It does **not** contain the current Checkpoint A candidate, which is verified but unpublished.
 
 ## Current development features
 
 - Third-person, collision-backed 3D sci-fi arena with cover and four spawn points.
 - CharacterBody3D movement, spring-arm camera, desktop controls and index-aware Android multi-touch controls. Normal/sprint/aim/crouch targets are 4.5/6.8/3.0/2.3 m/s, with jump, slide and cleanup regressions.
 - Default AR-7 assault rifle: 27 damage, 650 RPM, 30-round magazine, 2.1 s reload, authoritative physics-ray hit detection, tracers and original synthesized audio. Four hits eliminate a 100-HP operative.
-- Shared AR-7/VX-9/P-11 definitions and isolated runtime-state primitives. VX-9/P-11 have data/state/component coverage but are not yet player-selectable or visually/audio complete.
+- Exactly two selectable weapon slots: one AR-7/VX-9 primary plus P-11. Menu persistence, host switching/equip, reload cancellation, independent ammunition/timers and owner-only holstered snapshots have unit, scene and real-ENet coverage. Distinct final models/audio and some cadence/reload gates remain open.
+- Camera-selected aim points followed by host-derived muzzle/cover evaluation. Client-supplied shot origins are not trusted; ordinary cover blocks damage and embedded muzzles reject the shot before ammo or cooldown consumption.
 - Health, 2.5 s respawn and 1.5 s respawn protection.
 - Kill/death score tracking; first to 5 or highest score at 03:00 wins; result and rematch flow.
 - Two-player ENet LAN (host + one client), host-authoritative movement/combat, protocol v2, 30 Hz client input and 20 Hz snapshots.
@@ -37,10 +38,10 @@ Offline-first Android multiplayer arena shooter prototype built with **Godot 4.5
 | Crouch | CROUCH touch button | C / Ctrl |
 | Slide | SLIDE touch button | V |
 | Aim | AIM touch button | Q |
-| Switch | SWITCH touch button — input only | Tab — input only |
+| Switch | SWITCH touch button — primary ↔ P-11 | Tab — primary ↔ P-11 |
 | Menu | II / Escape | Escape |
 
-**Weapon selection is not implemented yet.** Switch input is validated/transported but intentionally ignored; it does not change the active AR-7. Any future selection behavior requires an explicit/versioned slice.
+Choose AR-7 or VX-9 as the primary in the deployment menu; P-11 is always the sidearm. The host authoritative switch applies the weapon's equip time, cancels the outgoing reload, and preserves slot ammunition/fire schedules. The imported operator presentation still uses the AR-7 weapon model, so functional selection is not a claim of distinct final weapon art.
 
 ## Development and verification
 
@@ -58,7 +59,7 @@ godot --path .
 python3 tools/generate_assets.py
 ```
 
-The checks cover deterministic rules and packet validation, shared weapon definitions/isolated runtime state, cadence/reload/semi-automatic behavior, additive snapshots, simultaneous touch inputs, responsive menu/HUD geometry, real solo physics raycasts/respawn/match completion/rematch, and **two-process ENet loopback matches through the actual menu/Main session path with combat in both directions plus independent movement**. Render smoke captures menu/live-combat frames and bounded review previews using the Compatibility renderer. Logs, screenshots and JUnit XML are written to the ignored `build/` directory. See [build/export instructions](docs/BUILDING.md) and [architecture](docs/ARCHITECTURE.md).
+The checks cover deterministic rules and packet validation, shared weapon definitions/isolated slot state, cadence/reload/semi-automatic behavior, additive snapshots, simultaneous touch inputs, responsive menu/HUD geometry, real solo physics raycasts/respawn/match completion/rematch, and Checkpoint A camera/muzzle/cover cases. **Three two-process ENet loopback pairs** use the actual menu/Main session path for independent movement, loadout/switch/reload/combat, and bidirectional AR-7 combat. Render smoke captures menu/live-combat frames, asserts the first combat hit, and emits bounded review previews using the Compatibility renderer. Logs, screenshots and JUnit XML are written to the ignored `build/` directory. See [build/export instructions](docs/BUILDING.md) and [architecture](docs/ARCHITECTURE.md).
 
 ## Project map
 
@@ -77,8 +78,9 @@ The checks cover deterministic rules and packet validation, shared weapon defini
 - [Technical architecture](docs/ARCHITECTURE.md)
 - [Fedora/build/export guide](docs/BUILDING.md)
 - [Validation evidence](docs/VALIDATION.md)
+- [Checkpoint A acceptance and exact evidence](docs/phase1/checkpoint-a.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 - [Physical-device checklist](docs/DEVICE_TESTING.md)
-- [Phase 1 progress](docs/phase1/progress.md), [acceptance matrix](docs/phase1/acceptance-matrix.md) and [P1.4 partial proof](docs/phase1/milestone-p1.4.md)
+- [Phase 1 progress](docs/phase1/progress.md), [acceptance matrix](docs/phase1/acceptance-matrix.md) and [P1.4 proof history](docs/phase1/milestone-p1.4.md)
 
 The original checkout contained only a placeholder README; no separate supplied design documents were present. The derived specification and this limitation are recorded explicitly rather than inventing missing product decisions.

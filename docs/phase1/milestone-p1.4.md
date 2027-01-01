@@ -1,6 +1,20 @@
-# Milestone P1.4 — shared weapon data/runtime partial proof
+# Milestone P1.4 — weapons, combat, audio and effects
 
-## Status
+## Current status — Checkpoint A bounded functional proof accepted
+
+**Checkpoint A PASS at `4909f3dd889e761ed2a8cf48262065598436a9b6`; P1.4 overall remains PARTIAL.** [Run 53197345602 / job 164736297286](https://github.com/tita-n/riftops/actions/runs/53197345602) passed 411/411 unit checks, real scene and Checkpoint A physics, all three independent ENet pairs, both Compatibility render steps, asset validation, and Android export/verification. Push run 53197339330 also passed at the same SHA. The CI-reported candidate APK SHA-256 is `060d545d03f9cf3e83a7bea86142163ceae4c0bb7736ba36ee3f32cafbd191ae`.
+
+The new proof covers exactly two selectable slots (chosen AR-7/VX-9 primary plus P-11), authoritative equip/switch/reload behavior, camera-point/host-muzzle/cover combat, measured movement reconciliation, reviewed functional stills, and an unpublished Android candidate. Exact metrics, artifact IDs, render hashes, lint comparison, and failed-attempt chronology are in **`checkpoint-a.md`**. Row-by-row limits are in `acceptance-matrix.md`.
+
+The previously accepted partial baseline remains **historical and unchanged**: `f5382ab8415e57e72cc8cbe4a6dd9956ff657f7e` / run 52180175452 / job 161355483635, with functional code `952a3f5` / run 52179040716. It had 349/349 checks and no player-facing switch or two-stage muzzle/cover authority. It is not represented as Checkpoint A evidence.
+
+---
+
+## Historical accepted partial baseline — `f5382ab` / functional code `952a3f5`
+
+The report below preserves the earlier partial P1.4 slice and its failed-attempt history. Statements that switch input is ignored, only active state mirrors, or two-stage aiming is not started describe **that historical baseline only** and are superseded for Checkpoint A by `checkpoint-a.md`.
+
+## Historical status
 
 **PARTIAL FUNCTIONAL PROOF — shared definitions, isolated active-weapon runtime state and authoritative AR-7 combat pass. P1.4 as a whole is not complete, and no final-art, device, performance or integrated-release acceptance is claimed.**
 
@@ -42,7 +56,7 @@ These are shared mechanics/data definitions, not three completed player-facing w
 - The `.tres` approach was abandoned. Explicit Resource construction at `45039d1` passed the full CI path. The original loader/root cause was **not** proven, so no class-cache diagnosis is claimed.
 - `952a3f5` only wrapped newly added long lines. Its exact-SHA run passed all required verification steps, providing a clean post-format code checkpoint.
 
-## Latest automated evidence — run 52179040716 at `952a3f5`
+## Historical automated evidence — run 52179040716 at `952a3f5`
 
 - `UNIT_RESULT passed=349 failed=0 elapsed=0.405s`; clean import/parse and all later drivers loaded.
 - `SCENE_SMOKE_EVIDENCE shots=10 hits=8 kills=2 score=5 phase=3`: real physics raycasts, two four-hit AR-7 eliminations, respawn, score-limit completion and rematch passed.
@@ -52,7 +66,7 @@ These are shared mechanics/data definitions, not three completed player-facing w
 - Asset validation PASS: 16 assets, zero errors/warnings. Asset smoke, menu/combat Compatibility render and Kestrel render steps passed.
 - Debug APK export/signature/package/API/ABI/permission verification passed. SHA-256 `ee2f01bf1e31e9a7cee2d0ab25982e4b4f2cf1d896d7db1d6ac3e44393b530ec`; package `org.riftops.prototype`, version `0.1.0`/`1`, minimum API 24/target 35, launchable `com.godot.game.GodotApp`, ARM64 native libraries. It is not published or physically installed.
 
-## Direct visual review
+## Historical direct visual review
 
 Strict reconstruction sorted chunks numerically, validated Base64, expected byte counts, RIFF/WebP headers, full decoding and 960×540 dimensions before inspection. Latest ignored review copies:
 
@@ -63,7 +77,7 @@ The combat still directly shows `AR-7 // ASSAULT RIFLE`, `28 / 30`, and a target
 
 The preceding functional run `52178279973` was also strictly decoded/reviewed. Combat WebP/PNG SHA-256 values are `67b84693481de44ed9197246d8fb855fc69e84d98569cfc54506c8ba98bb4102` / `c267cdb9a26dcf74fef742caf9daaec60e52047f6a31c30b5cbf8f839181a4a4`; Kestrel WebP/PNG values are `53069215c38051bcb57f4ab0287946c6dc4c3e9725808d25817bd764b014cdbc` / `01072b07fbde8ea43189fd69f03f7edba526271590d4e9a955a17ffa1f0bb740`.
 
-## Artifact and publication evidence
+## Historical artifact and publication evidence
 
 | Run | Artifact | ID | Bytes | Digest |
 |---|---|---:|---:|---|
@@ -74,9 +88,9 @@ The preceding functional run `52178279973` was also strictly decoded/reviewed. C
 
 These are metadata identities, not downloaded-content verification. A bounded `gh run download 52178279973` attempt failed with storage `EOF`; no artifact contents from either run are claimed as inspected. The earlier failed-run artifacts remain non-passing evidence and are not substituted for these green runs.
 
-Published Phase 0 `riftops-android-prototype` remains a separate historical release at `d1ba73a81f9fdd0048b2bd4908ed34b85f562af1`; APK asset ID `908018344`, SHA-256 `b91c0cd7deebe7ba2cb63661df63f7eab98742f5024bf966f888436d5ac05af2`. No tag, release, PR or manual publish was created or mutated for P1.4.
+Published Phase 0 `riftops-android-prototype` remains a separate historical release at `d1ba73a81f9fdd0048b2bd4908ed34b85f562af1`; APK asset ID `908018344`, SHA-256 `b91c0cd7deebe7ba2cb63661df63f7eab98742f5024bf966f888436d5ac05af2`. At that historical checkpoint, no tag, release, PR or manual publish had been created or mutated for P1.4; draft PR #1 was opened later and remains separate.
 
-## Local lint/parse result
+## Historical local lint/parse result
 
 Using ignored `gdtoolkit==4.8.0`, all changed GDScript files parsed after the wrap cleanup. The unmasked full changed-file `gdlint` comparison covered 13 files against P1.3 `39d253a`:
 
@@ -86,7 +100,7 @@ Using ignored `gdtoolkit==4.8.0`, all changed GDScript files parsed after the wr
 
 Logs are ignored under `build/logs/p1.3-baseline-gdlint-39d253a-final.log`, `build/logs/p1.4-working-tree-gdlint-full-changed-files.log` and corresponding `.exit` files.
 
-## Remaining P1.4 and integrated gates
+## Historical remaining gates at `f5382ab` — not the current task list
 
 - Complete VX-9/P-11 measured cadence/reload and real-raycast/ENet coverage; retain explicit test/tool damage overrides.
 - Design and explicitly version player-facing equip/switch behavior, including all holstered-state synchronization; currently switch input is ignored and only active state is mirrored.

@@ -4,19 +4,19 @@
 
 The assigned checkout at base commit `e59ee4b178c33cc549f23b218b690352d3c679e2` contained only `# riftops` in README.md. No separate design documents, issues, assets or alternate branches were present. The baseline below therefore derives only from the assignment's explicit first-milestone requirements; unspecified values are prototype defaults, not claims about missing documents. Later Phase 1 values come from the explicit phase directive and are separated in the current overlay.
 
-## Current development overlay — P1.4 partial at `952a3f5`
+## Current development overlay — Checkpoint A at `4909f3d`
 
 The tables below preserve the **Phase 0 baseline**, not the current source defaults. Current development and the published APK must not be conflated:
 
 | Area | Current source / unpublished candidate | Published Phase 0 release |
 |---|---|---|
 | Default combat | AR-7: 27 damage, 650 RPM, 30 rounds, 2.1 s reload; four hits per 100-HP elimination | VX-9: 34 damage, 0.22 s interval, 12 rounds, 1.35 s reload; three hits |
-| Other weapons | VX-9 `21`/`850`/`32`/`1.8 s` and P-11 `29`/`400`/`15`/`1.4 s` definitions/runtime tests exist; selection and distinct presentations are incomplete | No additional weapon definitions |
-| Movement | Normal 4.5 m/s, sprint 6.8, aim 3.0, crouch 2.3; jump/slide/camera/touch regressions passed | Original 5.4 m/s movement baseline |
-| Protocol | v2 with validated action state and additive/defaulted active-weapon snapshot fields; switch input remains ignored | v1 baseline |
-| Acceptance | Partial P1.4 functional proof at run `52179040716`; no device/final-art/performance/integrated-RC acceptance | Phase 0 baseline evidence only |
+| Two-slot loadout | Exactly one AR-7/VX-9 primary plus P-11; host switching/equip, independent slot state and real ENet replication pass. Distinct final presentations, measured VX-9/P-11 cadence and full P-11 reload remain open | No additional weapon definitions |
+| Movement | Normal 4.5 m/s, sprint 6.8, aim 3.0, crouch 2.3; jump/slide/camera/touch regressions and 0.0507 m final loopback correction passed | Original 5.4 m/s movement baseline |
+| Protocol | v2 with validated action state, optional aim point, snapshot input sequence, owner-only slot state and reliable deduplicated switch requests | v1 baseline |
+| Acceptance | Checkpoint A bounded functional proof at run `53197345602`; P1.4 overall remains partial, with no device/final-art/performance/integrated-RC acceptance | Phase 0 baseline evidence only |
 
-See `phase1/acceptance-matrix.md` and `phase1/milestone-p1.4.md` for governing current requirements and exact evidence.
+See `phase1/checkpoint-a.md`, `phase1/acceptance-matrix.md`, and `phase1/milestone-p1.4.md` for governing current requirements, exact evidence, and historical context.
 
 ## Product goals
 
