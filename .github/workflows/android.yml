@@ -1,0 +1,233 @@
+name: RIFT OPS test and Android build
+
+on:
+  push:
+    branches: [main, arena/ef4f8f81-riftops]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the verified debug APK and evidence to the prerelease
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: riftops-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GODOT_TAG: 4.5.1-stable
+      GODOT_CONFIG: 4.5.1.stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Godot editor
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.riftops-tools/godot
+          key: godot-4.5.1-stable-linux-x86_64-v1
+
+      - name: Install pinned Godot editor
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.riftops-tools/godot"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$HOME/.riftops-tools/godot"
+          chmod +x "$HOME/.riftops-tools/godot/Godot_v${GODOT_TAG}_linux.x86_64"
+
+      - name: Expose Godot
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$HOME/.riftops-tools/godot/Godot_v${GODOT_TAG}_linux.x86_64" "$HOME/.local/bin/godot"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          godot --version
+
+      - name: Import, unit, touch, solo physics and real ENet tests
+        id: game-tests
+        run: bash tools/run_checks.sh godot
+
+      - name: Render menu and solo combat with Compatibility renderer
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+          bash tools/run_render_smoke.sh godot game
+
+      - name: Render Kestrel side-angle review with Compatibility renderer
+        run: bash tools/run_render_smoke.sh godot asset
+
+      - name: Upload test evidence even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiftOps-test-evidence-${{ github.run_number }}
+          path: |
+            build/logs/
+            build/test-results.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Cache Android export source template
+        id: template-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/4.5.1.stable
+          key: godot-4.5.1.stable-android-source-v1
+
+      - name: Download Android export source template
+        if: steps.template-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          DEST="$HOME/.local/share/godot/export_templates/${GODOT_CONFIG}"
+          mkdir -p "$DEST" "$RUNNER_TEMP/godot-templates"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/templates.tpz" "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/godot-templates" 'templates/android_source.zip' 'templates/version.txt'
+          cp "$RUNNER_TEMP/godot-templates/templates/android_source.zip" "$DEST/android_source.zip"
+          cp "$RUNNER_TEMP/godot-templates/templates/version.txt" "$DEST/version.txt"
+          ls -lh "$DEST"
+
+      - name: Install Android SDK 35 and pinned NDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo '::error::ANDROID_HOME and ANDROID_SDK_ROOT are both unset'
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          export ANDROID_HOME="$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 4 -type f -name 'sdkmanager*' 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          mkdir -p build/logs
+          "$SDKMANAGER" --version
+          (yes | "$SDKMANAGER" --licenses > build/logs/sdk-licenses.log 2>&1) || true
+          "$SDKMANAGER" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.1.13356709'
+
+      - name: Install Android Gradle build template
+        run: |
+          set -euo pipefail
+          rm -rf android
+          mkdir -p android/build
+          unzip -q "$HOME/.local/share/godot/export_templates/${GODOT_CONFIG}/android_source.zip" -d android/build
+          touch android/build/.gdignore
+          echo "$GODOT_CONFIG" > android/.build_version
+          test -f android/build/build.gradle
+          test -f android/build/gradlew
+          chmod +x android/build/gradlew
+
+      - name: Export and verify debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/riftops-debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs
+          rm -f "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH"
+          keytool -genkeypair -noprompt -keystore "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -dname 'CN=RIFT OPS Debug, OU=Prototype, O=RIFT OPS' \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            > build/logs/keytool.log 2>&1
+          godot --headless --path "$GITHUB_WORKSPACE" --export-debug Android \
+            "$GITHUB_WORKSPACE/build/RiftOps-0.1.0-debug.apk" 2>&1 | tee build/logs/android-export.log
+          test -s build/RiftOps-0.1.0-debug.apk
+          python3 tools/asset_validation/check_apk_assets.py build/RiftOps-0.1.0-debug.apk \
+            --json build/logs/apk-asset-validation.json | tee build/logs/apk-asset-validation.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Export:.*ERROR' build/logs/android-export.log; then
+            echo 'Godot export log contains an error' >&2
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs \
+            build/RiftOps-0.1.0-debug.apk | tee build/logs/apksigner.log
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/RiftOps-0.1.0-debug.apk \
+            > build/logs/apk-badging.log
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions build/RiftOps-0.1.0-debug.apk \
+            > build/logs/apk-permissions.log
+          cat build/logs/apk-badging.log
+          cat build/logs/apk-permissions.log
+          grep -q "package: name='org.riftops.prototype'" build/logs/apk-badging.log
+          grep -q "sdkVersion:'24'" build/logs/apk-badging.log
+          grep -q "targetSdkVersion:'35'" build/logs/apk-badging.log
+          grep -q 'launchable-activity' build/logs/apk-badging.log
+          unzip -Z1 build/RiftOps-0.1.0-debug.apk | grep '^lib/' > build/logs/apk-native-libraries.log
+          cat build/logs/apk-native-libraries.log
+          grep -q '^lib/arm64-v8a/' build/logs/apk-native-libraries.log
+          if grep -E '^lib/(armeabi-v7a|x86|x86_64)/' build/logs/apk-native-libraries.log; then
+            echo 'Unexpected non-arm64 native library in APK' >&2
+            exit 1
+          fi
+          grep -q 'android.permission.INTERNET' build/logs/apk-permissions.log
+          grep -q 'android.permission.ACCESS_NETWORK_STATE' build/logs/apk-permissions.log
+          grep -q 'android.permission.ACCESS_WIFI_STATE' build/logs/apk-permissions.log
+          if grep -E 'android.permission.(CAMERA|RECORD_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' build/logs/apk-permissions.log; then
+            echo 'Unexpected sensitive permission in APK' >&2
+            exit 1
+          fi
+          sha256sum build/RiftOps-0.1.0-debug.apk | tee build/logs/apk-sha256.log
+          cp build/logs/apk-sha256.log build/RiftOps-0.1.0-debug.apk.sha256
+          cp build/logs/menu-render.png build/RiftOps-menu.png
+          cp build/logs/solo-combat-render.png build/RiftOps-solo-combat.png
+          cp build/logs/asset-pipeline-render.png build/RiftOps-asset-pipeline.png
+          sed 's/^/::notice::APK SHA-256: /' build/logs/apk-sha256.log
+          grep -E '^(package:|sdkVersion:|targetSdkVersion:|launchable-activity:)' build/logs/apk-badging.log | \
+            sed 's/^/::notice::APK /'
+          sed 's/^/::notice::APK native library: /' build/logs/apk-native-libraries.log
+          tar -czf build/riftops-build-logs.tar.gz build/logs build/test-results.xml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RiftOps-0.1.0-android-and-evidence
+          path: |
+            build/RiftOps-0.1.0-debug.apk
+            build/RiftOps-0.1.0-debug.apk.sha256
+            build/RiftOps-menu.png
+            build/RiftOps-solo-combat.png
+            build/RiftOps-asset-pipeline.png
+            build/riftops-build-logs.tar.gz
+            build/test-results.xml
+          retention-days: 14
+
+      - name: Publish prerelease on manual approval
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view riftops-android-prototype >/dev/null 2>&1; then
+            gh release create riftops-android-prototype \
+              --prerelease --title 'RIFT OPS 0.1.0 — Android prototype' \
+              --target "$GITHUB_SHA" --notes-file docs/RELEASE_NOTES.md
+          fi
+          gh release upload riftops-android-prototype \
+            build/RiftOps-0.1.0-debug.apk \
+            build/RiftOps-0.1.0-debug.apk.sha256 \
+            build/RiftOps-menu.png build/RiftOps-solo-combat.png \
+            build/riftops-build-logs.tar.gz build/test-results.xml --clobber
+          gh release edit riftops-android-prototype --target "$GITHUB_SHA" \
+            --title 'RIFT OPS 0.1.0 — Android prototype' --notes-file docs/RELEASE_NOTES.md
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/riftops-android-prototype" \
+            -f sha="$GITHUB_SHA" -F force=true
