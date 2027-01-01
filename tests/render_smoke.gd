@@ -62,6 +62,10 @@ func _run() -> void:
 			break
 	_check(game.rules.players[1].weapon.equip_remaining <= 0.0, "rendered initial equip completes")
 	_arrange_clear_lane()
+	# Teleported CharacterBody transforms reach the physics server on the next
+	# physics tick. Match the Checkpoint A scene settle before asserting shot one.
+	for index in range(3):
+		await physics_frame
 	game.combat_event.connect(_on_combat_event)
 	_aim_and_fire()
 	for index in range(120):
