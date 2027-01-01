@@ -10,10 +10,13 @@ extends Resource
 @export var magazine_size: int = 0
 @export var reload_time: float = 0.0
 @export var automatic: bool = true
+@export var equip_time: float = 0.0
+@export var muzzle_offset: Vector3 = Vector3(0.0, 0.02, -1.0)
 
 func _init(weapon_id: StringName = &"", weapon_name: String = "", weapon_class: String = "",
 		damage_value: float = 0.0, rpm_value: float = 0.0, magazine_capacity: int = 0,
-		reload_seconds: float = 0.0, is_automatic: bool = true) -> void:
+		reload_seconds: float = 0.0, is_automatic: bool = true, equip_seconds: float = 0.0,
+		muzzle_local: Vector3 = Vector3(0.0, 0.02, -1.0)) -> void:
 	id = weapon_id
 	display_name = weapon_name
 	classification = weapon_class
@@ -22,6 +25,8 @@ func _init(weapon_id: StringName = &"", weapon_name: String = "", weapon_class: 
 	magazine_size = magazine_capacity
 	reload_time = reload_seconds
 	automatic = is_automatic
+	equip_time = equip_seconds
+	muzzle_offset = muzzle_local
 
 func fire_interval() -> float:
 	return 60.0 / maxf(rpm, 0.001)
@@ -37,4 +42,8 @@ func validation_error() -> String:
 		return "magazine size must be positive"
 	if not is_finite(reload_time) or reload_time <= 0.0:
 		return "reload time must be positive and finite"
+	if not is_finite(equip_time) or equip_time <= 0.0:
+		return "equip time must be positive and finite"
+	if not muzzle_offset.is_finite() or muzzle_offset.length() <= 0.01:
+		return "muzzle offset must be finite and non-zero"
 	return ""

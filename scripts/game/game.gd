@@ -10,8 +10,10 @@ signal combat_event(event: Dictionary)
 const Protocol = preload("res://scripts/core/protocol.gd")
 const Rules = preload("res://scripts/core/match_rules.gd")
 const PlayerStateScript = preload("res://scripts/core/player_state.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const SHOT_RANGE: float = 80.0
+const WORLD_MASK: int = 1
 const WORLD_AND_PLAYER_MASK: int = 3
 
 @onready var arena: RiftArena = $Arena
@@ -23,6 +25,7 @@ var rules := Rules.new()
 var client_states: Dictionary = {}
 var player_nodes: Dictionary = {}
 var remote_inputs: Dictionary = {}
+var ready_players: Dictionary = {}
 var is_authority: bool = true
 var local_id: int = 1
 var status_text: String = "INITIALIZING"
@@ -74,6 +77,7 @@ func _ready() -> void:
 
 func _setup_solo() -> void:
 	rules.add_player(1, GameConfig.callsign)
+	rules.select_primary(rules.players[1], GameConfig.primary_weapon)
 	rules.add_player(2, "ROOK BOT", true)
 	_ensure_player_node(1, rules.players[1])
 	_ensure_player_node(2, rules.players[2])
@@ -85,6 +89,8 @@ func _setup_host() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	rules.add_player(1, GameConfig.callsign)
+	rules.select_primary(rules.players[1], GameConfig.primary_weapon)
+	ready_players[1] = true
 	_ensure_player_node(1, rules.players[1])
 	status_text = "HOST UDP %d  ·  WAITING FOR PLAYER 2\n%s" % [GameConfig.port, _host_ip_hint()]
 
@@ -118,18 +124,29 @@ func _on_peer_connected(id: int) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
 	rules.add_player(id, "OPERATIVE")
+	ready_players.erase(id)
 	remote_inputs[id] = Protocol.make_input(0, Vector2.ZERO, 0.0, 0.0, false, false)
 	_ensure_player_node(id, rules.players[id])
-	status_text = "LAN LINKED  ·  SYNCHRONIZING"
-	if rules.players.size() == Protocol.MAX_PLAYERS and rules.phase == Rules.Phase.WAITING:
-		rules.start_match()
-		_completed_shown = false
-		hud.hide_match_complete()
-		_sync_authority_nodes(true)
+	status_text = "LAN LINKED  ·  SYNCHRONIZING LOADOUT"
+	_try_start_host_match()
+
+func _try_start_host_match() -> void:
+	if not is_authority or GameConfig.session_mode != GameConfig.SessionMode.HOST:
+		return
+	if rules.phase != Rules.Phase.WAITING or rules.players.size() != Protocol.MAX_PLAYERS:
+		return
+	for id in rules.players:
+		if not ready_players.has(id):
+			return
+	rules.start_match()
+	_completed_shown = false
+	hud.hide_match_complete()
+	_sync_authority_nodes(true)
 
 func _on_peer_disconnected(id: int) -> void:
 	if is_authority:
 		remote_inputs.erase(id)
+		ready_players.erase(id)
 		_remove_player_node(id)
 		rules.remove_player(id)
 		status_text = "OPPONENT DISCONNECTED\nWAITING FOR PLAYER 2"
@@ -143,7 +160,11 @@ func _on_connected_to_server() -> void:
 		return
 	local_id = multiplayer.get_unique_id()
 	status_text = "LAN LINKED  ·  SYNCING ARENA"
-	rpc_id(1, "join_request", {"v": Protocol.VERSION, "name": GameConfig.callsign})
+	rpc_id(1, "join_request", {
+		"v": Protocol.VERSION,
+		"name": GameConfig.callsign,
+		"primary": String(GameConfig.primary_weapon),
+	})
 
 func _on_connection_failed() -> void:
 	_fail("CONNECTION FAILED  ·  CHECK HOST IP, HOTSPOT AND UDP %d" % GameConfig.port)
@@ -196,6 +217,11 @@ func join_request(profile: Dictionary) -> void:
 		return
 	var state: PlayerState = rules.players[sender]
 	state.callsign = Protocol.clean_callsign(str(profile.get("name", "OPERATIVE")))
+	if rules.phase == Rules.Phase.WAITING:
+		var requested_primary := StringName(str(profile.get("primary", Catalog.DEFAULT_WEAPON)))
+		rules.select_primary(state, requested_primary)
+		ready_players[sender] = true
+		_try_start_host_match()
 	var node: RiftPlayer = player_nodes.get(sender)
 	if node != null:
 		node.callsign = state.callsign
@@ -219,6 +245,26 @@ func submit_input(packet: Dictionary) -> void:
 	state.last_input_sequence = clean.seq
 	state.last_input_age = 0.0
 	remote_inputs[sender] = clean
+
+@rpc("any_peer", "call_remote", "reliable", 0)
+func request_switch(request: Dictionary) -> void:
+	if not is_authority or GameConfig.session_mode != GameConfig.SessionMode.HOST:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender <= 1 or not rules.players.has(sender):
+		return
+	if not (request.get("v") is int) or int(request.get("v", -1)) != Protocol.VERSION:
+		return
+	if not (request.get("action") is int) or int(request.get("action", 0)) <= 0:
+		return
+	var state: PlayerState = rules.players[sender]
+	var action_id := int(request["action"])
+	if action_id <= state.last_switch_action_id:
+		return
+	# Consume the id even when the match is not live so a delayed packet cannot
+	# fire later. Other action bits retain their independent input deduplication.
+	state.last_switch_action_id = action_id
+	rules.request_switch(state)
 
 @rpc("any_peer", "call_remote", "reliable", 0)
 func request_rematch() -> void:
@@ -423,12 +469,24 @@ func _sample_local_input(delta: float) -> Dictionary:
 			_pending_actions.append({"edges": edge_flags, "action": _action_sequence})
 			if _pending_actions.size() > 16:
 				_pending_actions.pop_front()
+			if (edge_flags & Protocol.ACTION_SWITCH) != 0 and local_id > 0 and multiplayer.has_multiplayer_peer():
+				# Reliable delivery covers a dropped unreliable input packet. The host
+				# deduplicates this id against the ordinary input edge.
+				rpc_id(1, "request_switch", {"v": Protocol.VERSION, "action": _action_sequence})
+	var aim_point: Variant = null
+	if automation_enabled and automation_input.get("aim_point", null) is Vector3:
+		aim_point = automation_input["aim_point"]
+	else:
+		var local_node: RiftPlayer = player_nodes.get(local_id)
+		if local_node != null:
+			aim_point = local_node.get_camera_aim_point(SHOT_RANGE)
 	return Protocol.make_input(0, local_move, local_yaw, local_pitch, local_firing, local_reload,
-		local_action_flags, edge_flags, _action_sequence if edge_flags != 0 else 0)
+		local_action_flags, edge_flags, _action_sequence if edge_flags != 0 else 0, aim_point)
 
 func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float) -> void:
 	var timed_out := not state.is_bot and state.peer_id != local_id and state.last_input_age > Protocol.INPUT_TIMEOUT
 	var motor_packet := packet.duplicate(true)
+	var switch_requested := false
 	if packet.is_empty() or timed_out:
 		state.input_move = Vector2.ZERO
 		state.input_fire = false
@@ -449,6 +507,12 @@ func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float
 		state.input_reload = bool(packet.get("reload", false))
 		state.input_flags = int(packet.get("flags", 0)) & Protocol.HELD_ACTION_MASK
 		var action_id := int(packet.get("action", 0))
+		var edges := int(packet.get("edges", 0))
+		if (edges & Protocol.ACTION_SWITCH) != 0 and action_id > state.last_switch_action_id:
+			state.last_switch_action_id = action_id
+			switch_requested = true
+		# SWITCH never reaches the motor as a held/edge movement action.
+		motor_packet["edges"] = edges & ~Protocol.ACTION_SWITCH
 		if action_id <= 0 or action_id <= state.last_action_id:
 			motor_packet["edges"] = 0
 		else:
@@ -456,8 +520,10 @@ func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float
 	var node: RiftPlayer = player_nodes.get(state.peer_id)
 	if node == null:
 		state.input_fire_edge = false
+		state.aim_point_valid = false
 		return
 	node.set_aim(state.yaw, state.pitch)
+	node.active_weapon_id = state.active_weapon_id
 	var can_move := rules.phase == Rules.Phase.PLAYING and state.alive
 	if state.peer_id == local_id and hud.is_menu_open():
 		state.input_move = Vector2.ZERO
@@ -467,26 +533,71 @@ func _apply_authority_input(state: PlayerState, packet: Dictionary, delta: float
 		state.weapon.release_trigger()
 		motor_packet["flags"] = 0
 		motor_packet["edges"] = 0
+		switch_requested = false
 		can_move = false
 	node.move_with_input(state.input_move, state.yaw, delta, can_move, motor_packet)
 	state.position = node.global_position
 	state.motor_flags = node.motor_flags
 	state.slide_remaining = node.motor.slide_remaining
 	state.slide_cooldown = node.motor.slide_cooldown
+	# Stage one input is only a point. Local/bot fallback rays and legacy remote
+	# fallback directions are computed here from host-owned transforms as well.
+	var supplied_aim: Variant = packet.get("ap", null)
+	if supplied_aim is Vector3 and supplied_aim.is_finite():
+		state.aim_point = supplied_aim
+		state.aim_point_valid = true
+	elif state.peer_id == local_id or state.is_bot:
+		state.aim_point = node.get_camera_aim_point(SHOT_RANGE)
+		state.aim_point_valid = true
+	else:
+		var fallback_muzzle := node.get_authoritative_muzzle_position(state.active_weapon_id)
+		state.aim_point = fallback_muzzle + node.get_aim_direction() * SHOT_RANGE
+		state.aim_point_valid = true
+	if switch_requested:
+		rules.request_switch(state)
+		node.active_weapon_id = state.active_weapon_id
 	if state.input_reload:
 		rules.request_reload(state)
 	state.input_reload = false
-	# ACTION_SWITCH remains valid v2 transport and motor-packet data, but weapon
-	# selection is intentionally not consumed until its explicit/versioned slice.
+
+func _muzzle_is_blocked(node: RiftPlayer, muzzle: Vector3) -> bool:
+	## Reject both a muzzle embedded in world geometry and one separated from the
+	## operative by cover. This closes the inside-mesh/backface raycast loophole.
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return true
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.08
+	var shape_query := PhysicsShapeQueryParameters3D.new()
+	shape_query.shape = sphere
+	shape_query.transform = Transform3D(Basis.IDENTITY, muzzle)
+	shape_query.collision_mask = WORLD_MASK
+	shape_query.exclude = [node.get_rid()]
+	if not space.intersect_shape(shape_query, 1).is_empty():
+		return true
+	var chest := node.global_position + Vector3(0.0, 1.25, 0.0)
+	var cover_query := PhysicsRayQueryParameters3D.create(chest, muzzle, WORLD_MASK)
+	cover_query.exclude = [node.get_rid()]
+	cover_query.collide_with_areas = false
+	cover_query.collide_with_bodies = true
+	return not space.intersect_ray(cover_query).is_empty()
 
 func _authoritative_fire(id: int, trigger_edge: bool) -> void:
 	var state: PlayerState = rules.players[id]
 	var node: RiftPlayer = player_nodes.get(id)
-	if node == null or not rules.try_fire(state, trigger_edge):
+	if node == null or not state.aim_point_valid:
 		return
-	var direction := node.get_aim_direction()
-	var origin := node.global_position + Vector3(0, 1.25, 0) + direction * 0.48
-	var endpoint := origin + direction * SHOT_RANGE
+	# Stage two: only this host-derived muzzle and the selected point define the ray.
+	var origin := node.get_authoritative_muzzle_position(state.active_weapon_id)
+	if _muzzle_is_blocked(node, origin):
+		return
+	var to_aim := state.aim_point - origin
+	if to_aim.length() < 0.05 or not to_aim.is_finite():
+		return
+	if not rules.try_fire(state, trigger_edge):
+		return
+	var direction := to_aim.normalized()
+	var endpoint := origin + direction * minf(to_aim.length(), SHOT_RANGE)
 	var query := PhysicsRayQueryParameters3D.create(origin, endpoint, WORLD_AND_PLAYER_MASK)
 	query.exclude = [node.get_rid()]
 	query.collide_with_areas = false
@@ -507,7 +618,8 @@ func _authoritative_fire(id: int, trigger_edge: bool) -> void:
 	var shot := {
 		"type": "shot",
 		"attacker": id,
-		"origin": node.get_visual_muzzle_position(),
+		"weapon": String(state.active_weapon_id),
+		"origin": origin,
 		"end": endpoint,
 		"target": target_id,
 	}
@@ -518,19 +630,22 @@ func _authoritative_fire(id: int, trigger_edge: bool) -> void:
 func _send_snapshot() -> void:
 	if not multiplayer.has_multiplayer_peer():
 		return
-	var states: Dictionary = {}
-	for id in rules.players:
-		states[id] = rules.players[id].to_snapshot()
-	var snapshot := {
-		"v": Protocol.VERSION,
-		"phase": rules.phase,
-		"time_left": rules.time_left,
-		"countdown": rules.countdown_left,
-		"winner": rules.winner_id,
-		"reason": rules.end_reason,
-		"players": states,
-	}
-	rpc("receive_snapshot", snapshot)
+	for peer_id in multiplayer.get_peers():
+		var states: Dictionary = {}
+		for id in rules.players:
+			# Personalize only the owner payload; all other players receive active
+			# weapon identity/state without private holstered slot ammunition.
+			states[id] = rules.players[id].to_snapshot(int(peer_id))
+		var snapshot := {
+			"v": Protocol.VERSION,
+			"phase": rules.phase,
+			"time_left": rules.time_left,
+			"countdown": rules.countdown_left,
+			"winner": rules.winner_id,
+			"reason": rules.end_reason,
+			"players": states,
+		}
+		rpc_id(int(peer_id), "receive_snapshot", snapshot)
 
 func _broadcast_event(event: Dictionary) -> void:
 	_present_event(event)
@@ -720,7 +835,8 @@ func _bot_input(state: PlayerState, delta: float) -> Dictionary:
 	var aim_error := absf(wrapf(desired_yaw - new_yaw, -PI, PI))
 	var firing := best_distance < 32.0 and aim_error < 0.13 and fmod(bot_time, 2.4) < 1.55
 	return Protocol.make_input(
-		0, move.limit_length(1.0), new_yaw, new_pitch, firing, state.weapon.ammo <= 0)
+		0, move.limit_length(1.0), new_yaw, new_pitch, firing, state.weapon.ammo <= 0,
+		0, 0, 0, target.position + Vector3(0.0, 1.0, 0.0))
 
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("pause") and not _connection_lost:

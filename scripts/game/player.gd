@@ -6,6 +6,7 @@ extends CharacterBody3D
 const OperatorPresentation = preload("res://scripts/game/operator_presentation.gd")
 const Motor = preload("res://scripts/game/character_motor.gd")
 const Protocol = preload("res://scripts/core/protocol.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 const STAND_HEIGHT: float = 1.8
 const CROUCH_HEIGHT: float = 1.25
 const CAPSULE_RADIUS: float = 0.42
@@ -19,6 +20,7 @@ var is_local: bool = false
 var accent: Color = Color("20e3d4")
 var aim_yaw: float = 0.0
 var aim_pitch: float = 0.0
+var active_weapon_id: StringName = Catalog.DEFAULT_WEAPON
 var network_interpolation: bool = false
 var target_position: Vector3 = Vector3.ZERO
 var target_yaw: float = 0.0
@@ -231,6 +233,9 @@ func apply_motor_state(flags: int, remaining: float, cooldown: float) -> void:
 		_update_collision_stance()
 
 func set_state_visual(state: PlayerState) -> void:
+	active_weapon_id = state.active_weapon_id
+	if is_instance_valid(muzzle):
+		muzzle.position = state.weapon.definition.muzzle_offset
 	set_alive(state.alive)
 	set_protected(state.spawn_protection > 0.0 and state.alive)
 	if network_interpolation:
@@ -330,9 +335,36 @@ func get_aim_direction() -> Vector3:
 	var horizontal := cos(aim_pitch)
 	return Vector3(-sin(aim_yaw) * horizontal, sin(aim_pitch), -cos(aim_yaw) * horizontal).normalized()
 
+func get_authoritative_muzzle_position(weapon_id: StringName = Catalog.DEFAULT_WEAPON) -> Vector3:
+	## Derived only from the host-owned body transform, aim and immutable definition.
+	## Cosmetic recoil, walk bob, imported art and remote transforms cannot move it.
+	var definition: RiftWeaponDefinition = Catalog.get_definition(weapon_id)
+	if definition == null:
+		definition = Catalog.default_definition()
+	var pivot_offset := Vector3(0.34, 1.27, -0.12)
+	var pitch_basis := Basis.from_euler(Vector3(aim_pitch, 0.0, 0.0))
+	return global_transform * (pivot_offset + pitch_basis * definition.muzzle_offset)
+
 func get_muzzle_position() -> Vector3:
-	# Authoritative hitscan origin remains independent from cosmetic attachments.
-	return muzzle.global_position if is_instance_valid(muzzle) else global_position + Vector3(0, 1.3, 0)
+	return get_authoritative_muzzle_position(active_weapon_id)
+
+func get_camera_aim_point(max_range: float) -> Vector3:
+	## Stage one: the actual camera ray chooses a point. Stage two is performed by
+	## the host from its own muzzle; this function never chooses a hitscan origin.
+	var fallback := get_authoritative_muzzle_position(active_weapon_id) + get_aim_direction() * max_range
+	if not is_instance_valid(camera) or not camera.is_inside_tree():
+		return fallback
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return fallback
+	var origin := camera.global_position
+	var endpoint := origin - camera.global_basis.z * max_range
+	var query := PhysicsRayQueryParameters3D.create(origin, endpoint, 3)
+	query.exclude = [get_rid()]
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	var result := space.intersect_ray(query)
+	return result.get("position", endpoint) if not result.is_empty() else endpoint
 
 func get_visual_muzzle_position() -> Vector3:
 	if is_instance_valid(operator_presentation):

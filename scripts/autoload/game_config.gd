@@ -2,12 +2,14 @@ extends Node
 ## Process-wide, offline-only session configuration. No account or cloud service is used.
 
 const Protocol = preload("res://scripts/core/protocol.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 const SETTINGS_PATH = "user://riftops_settings.cfg"
 
 enum SessionMode { SOLO, HOST, CLIENT }
 
 var session_mode: SessionMode = SessionMode.SOLO
 var callsign: String = "ROOK"
+var primary_weapon: StringName = Catalog.DEFAULT_WEAPON
 var host_address: String = "192.168.43.1"
 var port: int = Protocol.DEFAULT_PORT
 var look_sensitivity: float = 1.0
@@ -56,11 +58,16 @@ func sanitize_callsign(value: String) -> String:
 	callsign = Protocol.clean_callsign(value)
 	return callsign
 
+func sanitize_primary(value: StringName) -> StringName:
+	primary_weapon = Catalog.sanitize_primary(value)
+	return primary_weapon
+
 func load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) != OK:
 		return
 	callsign = Protocol.clean_callsign(str(config.get_value("player", "callsign", callsign)))
+	primary_weapon = Catalog.sanitize_primary(StringName(str(config.get_value("player", "primary_weapon", primary_weapon))))
 	host_address = str(config.get_value("lan", "host_address", host_address)).strip_edges()
 	port = clampi(int(config.get_value("lan", "port", port)), 1024, 65535)
 	look_sensitivity = clampf(float(config.get_value("player", "look_sensitivity", look_sensitivity)), 0.5, 2.0)
@@ -70,6 +77,7 @@ func load_settings() -> void:
 func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("player", "callsign", callsign)
+	config.set_value("player", "primary_weapon", String(primary_weapon))
 	config.set_value("player", "look_sensitivity", look_sensitivity)
 	config.set_value("lan", "host_address", host_address)
 	config.set_value("lan", "port", port)

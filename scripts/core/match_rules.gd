@@ -5,6 +5,7 @@ extends RefCounted
 
 const PlayerStateScript = preload("res://scripts/core/player_state.gd")
 const Protocol = preload("res://scripts/core/protocol.gd")
+const Catalog = preload("res://scripts/core/weapon_catalog.gd")
 
 enum Phase { WAITING, COUNTDOWN, PLAYING, COMPLETE }
 
@@ -45,6 +46,12 @@ func add_player(id: int, display_name: String, bot: bool = false) -> PlayerState
 	state.spawn_protection = 0.0
 	return state
 
+func select_primary(state: PlayerState, weapon_id: StringName) -> bool:
+	## Selection is a pre-match host decision, never a client-side runtime mutation.
+	if phase != Phase.WAITING or not players.has(state.peer_id) or players[state.peer_id] != state:
+		return false
+	return state.set_primary(weapon_id)
+
 func remove_player(id: int) -> void:
 	if not players.has(id):
 		return
@@ -77,13 +84,19 @@ func tick(delta: float) -> void:
 		return
 	for state in players.values():
 		state.last_input_age += delta
-		if state.weapon.tick(delta, state.alive):
-			record_event({
-				"type": "reloaded",
-				"id": state.peer_id,
-				"ammo": state.weapon.ammo,
-				"weapon": String(state.active_weapon_id),
-			})
+		for weapon_id in state.weapon_states:
+			var runtime: RiftWeaponRuntime = state.weapon_states[weapon_id]
+			var active := runtime == state.weapon
+			if active and phase == Phase.PLAYING and state.alive:
+				runtime.tick_equip(delta)
+			var can_reload := active and phase == Phase.PLAYING and state.alive and runtime.equip_remaining <= 0.0
+			if runtime.tick(delta, state.alive, can_reload):
+				record_event({
+					"type": "reloaded",
+					"id": state.peer_id,
+					"ammo": runtime.ammo,
+					"weapon": String(weapon_id),
+				})
 		if phase == Phase.PLAYING:
 			state.spawn_protection = maxf(0.0, state.spawn_protection - delta)
 
@@ -103,6 +116,27 @@ func tick(delta: float) -> void:
 			if time_left == 0.0 and phase == Phase.PLAYING:
 				_complete_match("TIME EXPIRED")
 
+func request_switch(state: PlayerState) -> bool:
+	## SWITCH/Tab is consumed only by the host. Clients wait for the next snapshot.
+	if phase != Phase.PLAYING or not state.alive or not players.has(state.peer_id):
+		return false
+	if players[state.peer_id] != state:
+		return false
+	var target := Catalog.SIDEARM if state.active_weapon_id != Catalog.SIDEARM else state.primary_weapon_id
+	if target == state.active_weapon_id or not state.loadout.has(target):
+		return false
+	var previous := state.active_weapon_id
+	if not state.equip_weapon(target):
+		return false
+	record_event({
+		"type": "weapon_switched",
+		"id": state.peer_id,
+		"previous": String(previous),
+		"weapon": String(state.active_weapon_id),
+		"equip": state.weapon.equip_remaining,
+	})
+	return true
+
 func try_fire(state: PlayerState, trigger_edge: bool = true) -> bool:
 	var playing := phase == Phase.PLAYING
 	if not playing or not state.alive:
@@ -110,14 +144,14 @@ func try_fire(state: PlayerState, trigger_edge: bool = true) -> bool:
 	if state.weapon.ammo <= 0:
 		request_reload(state)
 		return false
-	var fired := state.weapon.try_fire(playing, state.alive, trigger_edge)
+	var fired := state.weapon.try_fire(playing, state.alive, trigger_edge, state.weapon.equip_remaining <= 0.0)
 	if fired and state.weapon.ammo == 0:
 		request_reload(state)
 	return fired
 
 func request_reload(state: PlayerState) -> bool:
 	var playing := phase == Phase.PLAYING
-	if not state.weapon.request_reload(playing, state.alive):
+	if not state.weapon.request_reload(playing, state.alive, state.weapon.equip_remaining <= 0.0):
 		return false
 	record_event({
 		"type": "reload_started",

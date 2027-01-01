@@ -15,6 +15,8 @@ const TEXT := Color("d9fbff")
 const MUTED := Color("7894b8")
 
 var callsign_edit: LineEdit
+var primary_option: OptionButton
+var loadout_summary: Label
 var address_edit: LineEdit
 var port_edit: SpinBox
 var error_label: Label
@@ -85,6 +87,18 @@ func _build_ui() -> void:
 	callsign_edit.placeholder_text = "OPERATIVE"
 	callsign_edit.custom_minimum_size.y = 56 if touch_layout else 44
 	deployment.add_child(callsign_edit)
+	deployment.add_child(_label("PRIMARY  //  P-11 SIDEARM INCLUDED", 13, MUTED))
+	primary_option = OptionButton.new()
+	primary_option.custom_minimum_size.y = 56 if touch_layout else 44
+	for weapon_id in Catalog.primary_identifiers():
+		var definition: RiftWeaponDefinition = Catalog.get_definition(weapon_id)
+		primary_option.add_item("%s  //  %s" % [definition.display_name, definition.classification])
+		primary_option.set_item_metadata(primary_option.item_count - 1, weapon_id)
+	primary_option.item_selected.connect(_on_primary_selected)
+	deployment.add_child(primary_option)
+	loadout_summary = _label("", 14, TEXT)
+	loadout_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	deployment.add_child(loadout_summary)
 	solo_button = _button("SOLO TRAINING  //  OFFLINE BOT", CYAN)
 	solo_button.pressed.connect(_on_solo)
 	deployment.add_child(solo_button)
@@ -149,6 +163,8 @@ func _build_ui() -> void:
 	]
 	var manual_summary := magazine_text + "\n" + score_text + "\n" + respawn_text
 	manual.add_child(_label(manual_summary, 15, MUTED))
+	manual.add_child(_label("P-11: 15 rounds · 29 damage · semi-automatic · 1.4 s reload", 15, TEXT))
+	manual.add_child(_label("SWITCH / Tab: host-authoritative primary ↔ P-11. Reload cancels on switch; holstered ammo persists.", 15, MUTED))
 	manual.add_child(HSeparator.new())
 	manual.add_child(_label("HOTSPOT SETUP", 16, ORANGE))
 	manual.add_child(_label("One phone hosts its Wi-Fi hotspot. Both phones join it.\nThe host waiting screen shows detected IPv4 candidates; if none\nappear, use the hotspot details. Mobile data/internet is not required.\nKeep UDP 4757 unchanged on both phones.", 15, TEXT))
@@ -222,6 +238,11 @@ func refresh_from_config() -> void:
 	if not is_instance_valid(callsign_edit):
 		return
 	callsign_edit.text = GameConfig.callsign
+	for index in range(primary_option.item_count):
+		if StringName(str(primary_option.get_item_metadata(index))) == GameConfig.primary_weapon:
+			primary_option.select(index)
+			break
+	_update_loadout_summary()
 	address_edit.text = GameConfig.host_address
 	port_edit.value = GameConfig.port
 	error_label.text = GameConfig.last_error
@@ -237,19 +258,44 @@ func _save_callsign() -> void:
 	GameConfig.sanitize_callsign(callsign_edit.text)
 	callsign_edit.text = GameConfig.callsign
 
+func _selected_primary() -> StringName:
+	var index := primary_option.selected
+	if index < 0 or index >= primary_option.item_count:
+		return Catalog.DEFAULT_WEAPON
+	return StringName(str(primary_option.get_item_metadata(index)))
+
+func _on_primary_selected(_index: int) -> void:
+	GameConfig.sanitize_primary(_selected_primary())
+	_update_loadout_summary()
+
+func _update_loadout_summary() -> void:
+	if not is_instance_valid(loadout_summary) or not is_instance_valid(primary_option):
+		return
+	var definition: RiftWeaponDefinition = Catalog.get_definition(_selected_primary())
+	loadout_summary.text = "%s: %.0f dmg · %.0f RPM · %d rounds · %.1f s reload / %.2f s equip\nP-11: 29 dmg · 400 RPM · 15 rounds · 1.4 s reload / 0.25 s equip" % [
+		definition.display_name, definition.damage, definition.rpm, definition.magazine_size,
+		definition.reload_time, definition.equip_time,
+	]
+
+func _save_loadout() -> void:
+	GameConfig.sanitize_primary(_selected_primary())
+
 func _on_solo() -> void:
 	_save_callsign()
+	_save_loadout()
 	GameConfig.save_settings()
 	solo_requested.emit()
 
 func _on_host() -> void:
 	_save_callsign()
+	_save_loadout()
 	GameConfig.port = int(port_edit.value)
 	GameConfig.save_settings()
 	host_requested.emit()
 
 func _on_join() -> void:
 	_save_callsign()
+	_save_loadout()
 	var address := address_edit.text.strip_edges()
 	if not address.is_valid_ip_address() or not address.contains("."):
 		show_error("Enter the host's numeric IPv4 address (not a website).")

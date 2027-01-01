@@ -64,6 +64,12 @@ static func valid_input(packet: Dictionary) -> bool:
 		return false
 	if int(packet["edges"]) != 0 and int(packet["action"]) == 0:
 		return false
+	# Additive v2 aiming field. Legacy packets remain valid for movement, but the
+	# current game always supplies this camera-selected point when firing.
+	if packet.has("ap"):
+		var aim_point: Variant = packet["ap"]
+		if not aim_point is Vector3 or not aim_point.is_finite() or aim_point.length() > 512.0:
+			return false
 	return true
 
 static func sanitize_input(packet: Dictionary) -> Dictionary:
@@ -71,7 +77,7 @@ static func sanitize_input(packet: Dictionary) -> Dictionary:
 	var move := Vector2(float(packet["x"]), float(packet["y"]))
 	if move.length() > 1.0:
 		move = move.normalized()
-	return {
+	var clean := {
 		"v": VERSION,
 		"seq": int(packet["seq"]),
 		"x": move.x,
@@ -84,13 +90,16 @@ static func sanitize_input(packet: Dictionary) -> Dictionary:
 		"edges": int(packet["edges"]) & EDGE_ACTION_MASK,
 		"action": int(packet["action"]),
 	}
+	if packet.has("ap"):
+		clean["ap"] = packet["ap"]
+	return clean
 
 static func make_input(sequence: int, move: Vector2, yaw: float, pitch: float, firing: bool, reloading: bool,
-		action_flags: int = 0, edge_flags: int = 0, action_id: int = 0) -> Dictionary:
+		action_flags: int = 0, edge_flags: int = 0, action_id: int = 0, aim_point: Variant = null) -> Dictionary:
 	if move.length() > 1.0:
 		move = move.normalized()
 	var edges := edge_flags & EDGE_ACTION_MASK
-	return {
+	var packet := {
 		"v": VERSION,
 		"seq": maxi(0, sequence),
 		"x": clampf(move.x, -1.0, 1.0),
@@ -103,6 +112,9 @@ static func make_input(sequence: int, move: Vector2, yaw: float, pitch: float, f
 		"edges": edges,
 		"action": maxi(0, action_id) if edges != 0 else 0,
 	}
+	if aim_point is Vector3 and aim_point.is_finite():
+		packet["ap"] = aim_point
+	return packet
 
 static func phase_name(phase: int) -> String:
 	match phase:
